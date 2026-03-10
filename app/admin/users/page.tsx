@@ -24,13 +24,6 @@ import {
 import { AdminLayout } from '@/components/admin-layout';
 import { toast } from 'sonner';
 import type { AdminUser } from '@/lib/admin-users-storage';
-import {
-  getAdminUsers,
-  saveAdminUsers,
-  addAdminUser,
-  updateAdminUser,
-  deleteAdminUser,
-} from '@/lib/admin-users-storage';
 
 type UserFormState = Pick<AdminUser, 'name' | 'email' | 'role' | 'status'>;
 
@@ -54,14 +47,29 @@ export default function UsersPage() {
   const [form, setForm] = useState<UserFormState>(emptyForm);
 
   useEffect(() => {
-    setUsers(getAdminUsers());
-    setMounted(true);
+    let cancelled = false;
+    async function load() {
+      try {
+        const res = await fetch('/api/admin/users');
+        if (!res.ok) throw new Error('Failed to fetch users');
+        const data = await res.json();
+        if (!cancelled) {
+          setUsers(Array.isArray(data) ? data : []);
+        }
+      } catch {
+        if (!cancelled) {
+          setUsers([]);
+          toast.error('Failed to load users');
+        }
+      } finally {
+        if (!cancelled) setMounted(true);
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
   }, []);
-
-  const persist = (next: AdminUser[]) => {
-    setUsers(next);
-    saveAdminUsers(next);
-  };
 
   const filteredUsers = users.filter((user) => {
     const matchesSearch =
@@ -123,31 +131,11 @@ export default function UsersPage() {
 
   const handleAddUser = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.name.trim() || !form.email.trim()) {
-      toast.error('Name and email are required');
-      return;
-    }
-    const existing = users.find((u) => u.email.toLowerCase() === form.email.trim().toLowerCase());
-    if (existing) {
-      toast.error('A user with this email already exists');
-      return;
-    }
-    const now = new Date().toISOString();
-    const newUser: AdminUser = {
-      id: `user_${Date.now()}`,
-      name: form.name.trim(),
-      email: form.email.trim().toLowerCase(),
-      role: form.role,
-      status: form.status,
-      eventsCount: 0,
-      joinDate: now.slice(0, 10),
-      last_login: now,
-    };
-    addAdminUser(newUser);
-    persist([newUser, ...users]);
+    toast.error(
+      'Creating users from this page is not supported. Please create users in Supabase Auth, then refresh.'
+    );
     setAddModalOpen(false);
     setForm(emptyForm);
-    toast.success('User added successfully');
   };
 
   const openEditModal = (user: AdminUser) => {
@@ -166,39 +154,62 @@ export default function UsersPage() {
     e.preventDefault();
     if (!editTarget || !form.name.trim() || !form.email.trim()) return;
     const other = users.filter((u) => u.id !== editTarget.id);
-    const duplicate = other.find((u) => u.email.toLowerCase() === form.email.trim().toLowerCase());
+    const duplicate = other.find(
+      (u) => u.email.toLowerCase() === form.email.trim().toLowerCase()
+    );
     if (duplicate) {
       toast.error('Another user already has this email');
       return;
     }
-    const updated: AdminUser = {
-      ...editTarget,
-      name: form.name.trim(),
-      email: form.email.trim().toLowerCase(),
-      role: form.role,
-      status: form.status,
-    };
-    updateAdminUser(updated.id, updated);
-    persist(users.map((u) => (u.id === updated.id ? updated : u)));
-    setEditModalOpen(false);
-    setEditTarget(null);
-    setForm(emptyForm);
-    toast.success('User updated successfully');
+    (async () => {
+      try {
+        const res = await fetch(`/api/admin/users/${encodeURIComponent(editTarget.id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: form.name.trim(),
+            email: form.email.trim().toLowerCase(),
+            role: form.role,
+            status: form.status,
+          }),
+        });
+        if (!res.ok) throw new Error('Failed to update user');
+        const updated: AdminUser = await res.json();
+        setUsers(users.map((u) => (u.id === updated.id ? updated : u)));
+        setEditModalOpen(false);
+        setEditTarget(null);
+        setForm(emptyForm);
+        toast.success('User updated successfully');
+      } catch {
+        toast.error('Failed to update user');
+      }
+    })();
   };
 
   const handleDeleteUser = (user: AdminUser) => {
-    if (!confirm(`Delete user "${user.name}"? This cannot be undone.`)) return;
-    deleteAdminUser(user.id);
-    persist(users.filter((u) => u.id !== user.id));
+    toast.error(
+      'Deleting users from this page is not supported. You can deactivate them instead by changing their status.'
+    );
     setSelectedUser(null);
-    toast.success('User deleted');
   };
 
   const handleStatusChange = (user: AdminUser, newStatus: AdminUser['status']) => {
-    updateAdminUser(user.id, { status: newStatus });
-    persist(users.map((u) => (u.id === user.id ? { ...u, status: newStatus } : u)));
-    setSelectedUser(null);
-    toast.success(`User ${newStatus}`);
+    (async () => {
+      try {
+        const res = await fetch(`/api/admin/users/${encodeURIComponent(user.id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: newStatus }),
+        });
+        if (!res.ok) throw new Error('Failed to update status');
+        const updated: AdminUser = await res.json();
+        setUsers(users.map((u) => (u.id === updated.id ? updated : u)));
+        setSelectedUser(updated);
+        toast.success(`User ${newStatus}`);
+      } catch {
+        toast.error('Failed to update user status');
+      }
+    })();
   };
 
   if (!mounted) return null;

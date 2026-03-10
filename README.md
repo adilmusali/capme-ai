@@ -46,6 +46,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon (public) key |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role key (server-only; never expose to client) |
+| `NEXT_PUBLIC_APP_URL` | Optional base URL (used for Stripe redirect URLs) |
 | `STRIPE_SECRET_KEY` | Stripe secret key (server-only) |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Stripe publishable key (client-safe) |
 | `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret (for `/api/payments/webhook`) |
@@ -77,3 +78,4 @@ docs/          # Architecture and rollout notes
 ## Docs
 
 - **`docs/connections.md`** — How events, uploads, claims, payments, auth, and QR connect (DB, API, UI).
+- **`DEPLOYMENT.md`** — Step-by-step deployment guide for Vercel + Supabase + Stripe.

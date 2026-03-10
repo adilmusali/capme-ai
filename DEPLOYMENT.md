@@ -1,0 +1,82 @@
+# Deployment (Vercel + Supabase + Stripe)
+
+This project is a **Next.js 14 (App Router)** app using **Supabase** (Auth/Postgres/Storage) and **Stripe** (payments/subscriptions).
+
+## Pre-deploy checklist
+
+- **Apply Supabase migrations**: run/apply SQL in `[supabase/migrations/](supabase/migrations)` to the Supabase project you will use.
+- **Do a production build** locally at least once:
+  - `npm install`
+  - `npm run build`
+- **Never commit secrets**: put real values in `.env.local` locally and in Vercel Environment Variables for deployment.
+
+## Required environment variables (Vercel)
+
+Set these in **Vercel → Project → Settings → Environment Variables**.
+
+### Supabase
+
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY` (**server-only**; do not expose in the browser)
+
+### App (recommended)
+
+- `NEXT_PUBLIC_APP_URL` (your deployed site URL; used to build Stripe redirect URLs)
+
+### Stripe
+
+- `STRIPE_SECRET_KEY` (**server-only**)
+- `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` (client-safe)
+- `STRIPE_SUBSCRIPTION_PRICE_ID`
+
+Optional (enable later when you wire webhooks):
+
+- `STRIPE_WEBHOOK_SECRET`
+
+## Deploy steps (Vercel)
+
+1. Push your repository to GitHub (or another git provider Vercel supports).
+2. In Vercel, **Import Project** → select your repo.
+3. Confirm:
+  - Build command: `npm run build`
+  - Node: 18+
+4. Add the environment variables above.
+5. Deploy.
+
+## Post-deploy verification (quick smoke test)
+
+### Auth gating
+
+- As a logged-out user:
+  - Visiting `/admin` should redirect to `/login`
+  - Visiting `/organizer` should redirect to `/login`
+- As an admin user:
+  - `/admin/dashboard` loads
+- As an organizer user:
+  - `/organizer/dashboard` loads
+
+### Core reads
+
+- Organizer events list loads at `/organizer/events`
+- Admin events list loads at `/admin/events`
+
+### Uploads (storage + DB)
+
+- Open `/upload/<eventId>` and upload a small file.
+- Confirm:
+  - The file appears in Supabase Storage bucket (e.g. `event-uploads` if configured by migrations)
+  - A row is inserted into `uploads`
+
+### Stripe (without webhooks)
+
+If you test checkout/subscription flows **without webhooks enabled yet**, expect that some server-side “finalization” that depends on webhooks may be incomplete until you configure the Stripe webhook secret.
+
+## Enable Stripe webhooks later
+
+1. In Stripe Dashboard, add a webhook endpoint pointing to:
+  - `https://<your-domain>/api/payments/webhook`
+2. Copy the signing secret into Vercel as `STRIPE_WEBHOOK_SECRET`.
+3. Redeploy.
+4. Run a test payment and confirm your database updates match expectations.
+

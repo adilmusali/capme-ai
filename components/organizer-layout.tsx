@@ -1,16 +1,15 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { 
-  Camera, 
-  LayoutDashboard, 
-  Calendar, 
-  Images, 
-  Users, 
+import {
+  Camera,
+  LayoutDashboard,
+  Calendar,
+  Images,
   CreditCard,
   Eye,
   Settings,
@@ -20,7 +19,7 @@ import {
   Bell,
   QrCode,
   BarChart3,
-  Plus
+  Plus,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -30,15 +29,30 @@ import { CreateEventModal } from '@/components/create-event-modal';
 import { GenerateQRModal } from '@/components/generate-qr-modal';
 import { useAuth } from '@/contexts/auth-context';
 
+export interface OrganizerSidebarStats {
+  eventsCount: number;
+  mediaCount: number;
+  claimsCount: number;
+}
+
 interface OrganizerLayoutProps {
   children: React.ReactNode;
 }
 
 export function OrganizerLayout({ children }: OrganizerLayoutProps) {
+  return (
+    <Suspense fallback={null}>
+      <OrganizerLayoutInner>{children}</OrganizerLayoutInner>
+    </Suspense>
+  );
+}
+
+function OrganizerLayoutInner({ children }: OrganizerLayoutProps) {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarStats, setSidebarStats] = useState<OrganizerSidebarStats | null>(null);
   const { openCreateEvent, openGenerateQR } = useOrganizerModals();
   const { profile, user, signOut, loading: authLoading } = useAuth();
 
@@ -54,16 +68,64 @@ export function OrganizerLayout({ children }: OrganizerLayoutProps) {
     }
   }, [searchParams, pathname, router, openCreateEvent, openGenerateQR]);
 
-  const navigation = [
-    { name: 'Dashboard', href: '/organizer/dashboard', icon: LayoutDashboard, badge: null },
-    { name: 'My Events', href: '/organizer/events', icon: Calendar, badge: '12' },
-    { name: 'Media Library', href: '/organizer/media', icon: Images, badge: '847' },
-    { name: 'Photo Claims', href: '/organizer/claims', icon: Eye, badge: '23' },
-    { name: 'QR Codes', href: '/organizer/qr-codes', icon: QrCode, badge: null },
-    { name: 'Analytics', href: '/organizer/analytics', icon: BarChart3, badge: null },
-    { name: 'Payments', href: '/organizer/payments', icon: CreditCard, badge: null },
-    { name: 'Settings', href: '/organizer/settings', icon: Settings, badge: null },
-  ];
+  useEffect(() => {
+    if (authLoading || !user) return;
+    let cancelled = false;
+    async function loadSidebarStats() {
+      try {
+        const [eventsRes, claimsRes] = await Promise.all([
+          fetch('/api/organizer/events'),
+          fetch('/api/organizer/claims'),
+        ]);
+        if (cancelled) return;
+        const [eventsData, claimsData] = await Promise.all([
+          eventsRes.ok ? eventsRes.json() : [],
+          claimsRes.ok ? claimsRes.json() : [],
+        ]);
+        const events = Array.isArray(eventsData) ? eventsData : [];
+        const claims = Array.isArray(claimsData) ? claimsData : [];
+        const mediaCount = events.reduce((s: number, e: { uploads?: number }) => s + (e.uploads ?? 0), 0);
+        setSidebarStats({
+          eventsCount: events.length,
+          mediaCount,
+          claimsCount: claims.length,
+        });
+      } catch {
+        if (!cancelled) setSidebarStats(null);
+      }
+    }
+    loadSidebarStats();
+    return () => { cancelled = true; };
+  }, [user, authLoading]);
+
+  const navigation = useMemo(
+    () => [
+      { name: 'Dashboard', href: '/organizer/dashboard', icon: LayoutDashboard, badge: null as string | null },
+      {
+        name: 'My Events',
+        href: '/organizer/events',
+        icon: Calendar,
+        badge: sidebarStats ? String(sidebarStats.eventsCount) : null,
+      },
+      {
+        name: 'Media Library',
+        href: '/organizer/media',
+        icon: Images,
+        badge: sidebarStats ? String(sidebarStats.mediaCount) : null,
+      },
+      {
+        name: 'Photo Claims',
+        href: '/organizer/claims',
+        icon: Eye,
+        badge: sidebarStats ? String(sidebarStats.claimsCount) : null,
+      },
+      { name: 'QR Codes', href: '/organizer/qr-codes', icon: QrCode, badge: null },
+      { name: 'Analytics', href: '/organizer/analytics', icon: BarChart3, badge: null },
+      { name: 'Payments', href: '/organizer/payments', icon: CreditCard, badge: null },
+      { name: 'Settings', href: '/organizer/settings', icon: Settings, badge: null },
+    ],
+    [sidebarStats]
+  );
 
   const handleSignOut = async () => {
     await signOut();

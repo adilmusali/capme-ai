@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -42,27 +42,15 @@ import { AdminLayout } from '@/components/admin-layout';
 import { toast } from 'sonner';
 import type { Event } from '@/lib/types';
 
-function getStatusColor(status: string) {
-  switch (status) {
-    case 'active':
-      return 'bg-green-500';
-    case 'completed':
-      return 'bg-blue-500';
-    case 'draft':
-      return 'bg-gray-500';
-    default:
-      return 'bg-gray-500';
-  }
-}
-
-function getUploadUrl(eventId: string): string {
-  if (typeof window !== 'undefined') {
-    return `${window.location.origin}/upload/${eventId}`;
-  }
-  return `/upload/${eventId}`;
-}
-
 export default function AdminEventsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminEventsPageInner />
+    </Suspense>
+  );
+}
+
+function AdminEventsPageInner() {
   const searchParams = useSearchParams();
   const editId = searchParams.get('edit');
   const organizerId = searchParams.get('organizer');
@@ -600,4 +588,24 @@ export default function AdminEventsPage() {
       </Dialog>
     </AdminLayout>
   );
+}
+
+function getStatusColor(status: string) {
+  switch (status) {
+    case 'active':
+      return 'bg-green-500';
+    case 'completed':
+      return 'bg-blue-500';
+    case 'draft':
+      return 'bg-gray-500';
+    default:
+      return 'bg-gray-500';
+  }
+}
+
+function getUploadUrl(eventId: string): string {
+  if (typeof window !== 'undefined') {
+    return `${window.location.origin}/upload/${eventId}`;
+  }
+  return `/upload/${eventId}`;
 }

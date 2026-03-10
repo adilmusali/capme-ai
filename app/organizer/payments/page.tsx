@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -72,6 +72,14 @@ const cardClass =
   'bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20';
 
 export default function OrganizerPaymentsPage() {
+  return (
+    <Suspense fallback={null}>
+      <OrganizerPaymentsPageInner />
+    </Suspense>
+  );
+}
+
+function OrganizerPaymentsPageInner() {
   const searchParams = useSearchParams();
   const eventFromUrl = searchParams.get('event') ?? '';
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,6 +11,14 @@ import { toast } from 'sonner';
 import type { Subscription } from '@/lib/types';
 
 export default function SubscriptionsPage() {
+  return (
+    <Suspense fallback={null}>
+      <SubscriptionsPageInner />
+    </Suspense>
+  );
+}
+
+function SubscriptionsPageInner() {
   const searchParams = useSearchParams();
   const [subscription, setSubscription] = useState<Subscription | null | undefined>(undefined);
   const [loading, setLoading] = useState(true);

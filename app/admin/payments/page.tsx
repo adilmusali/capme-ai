@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -69,6 +69,14 @@ function formatDate(dateString: string) {
 }
 
 export default function AdminPaymentsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminPaymentsPageInner />
+    </Suspense>
+  );
+}
+
+function AdminPaymentsPageInner() {
   const searchParams = useSearchParams();
   const eventFromUrl = searchParams.get('event') ?? '';
 

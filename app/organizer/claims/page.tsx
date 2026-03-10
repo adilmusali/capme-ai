@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -67,6 +67,14 @@ const cardClass =
   'bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20';
 
 export default function OrganizerClaimsPage() {
+  return (
+    <Suspense fallback={null}>
+      <OrganizerClaimsPageInner />
+    </Suspense>
+  );
+}
+
+function OrganizerClaimsPageInner() {
   const searchParams = useSearchParams();
   const eventFromUrl = searchParams.get('event') ?? '';
 

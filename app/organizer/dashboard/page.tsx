@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { 
-  Camera, 
-  DollarSign, 
+import {
+  Camera,
+  DollarSign,
   Calendar,
   TrendingUp,
   Activity,
@@ -15,79 +15,222 @@ import {
   Star,
   AlertCircle,
   Plus,
-  Users,
   Upload,
   QrCode,
-  BarChart3
+  BarChart3,
+  CreditCard,
 } from 'lucide-react';
 import Link from 'next/link';
 import { OrganizerLayout } from '@/components/organizer-layout';
 import { useOrganizerModals } from '@/components/organizer-modals-context';
 import { OverviewChart } from '@/components/overview-chart';
-import { RecentActivity } from '@/components/recent-activity';
+import { RecentActivity, type ActivityItem } from '@/components/recent-activity';
+import type { Event } from '@/lib/types';
+import type { Payment } from '@/lib/types';
+import type { Claim } from '@/lib/types';
+
+function formatRelativeTime(dateStr: string): string {
+  const d = new Date(dateStr);
+  const now = new Date();
+  const diffMs = now.getTime() - d.getTime();
+  const diffMins = Math.floor(diffMs / 60000);
+  const diffHours = Math.floor(diffMs / 3600000);
+  const diffDays = Math.floor(diffMs / 86400000);
+  if (diffMins < 1) return 'Just now';
+  if (diffMins < 60) return `${diffMins} minute${diffMins !== 1 ? 's' : ''} ago`;
+  if (diffHours < 24) return `${diffHours} hour${diffHours !== 1 ? 's' : ''} ago`;
+  if (diffDays < 7) return `${diffDays} day${diffDays !== 1 ? 's' : ''} ago`;
+  return d.toLocaleDateString();
+}
 
 export default function OrganizerDashboard() {
   const [timeRange, setTimeRange] = useState('7d');
   const { openCreateEvent, openGenerateQR } = useOrganizerModals();
 
-  // Mock dashboard data for organizer
-  const stats = [
-    {
-      title: "My Events",
-      value: "12",
-      change: "+3",
-      changeType: "positive" as const,
-      icon: Calendar,
-      color: "text-blue-500"
-    },
-    {
-      title: "Total Photos",
-      value: "2,847",
-      change: "+156",
-      changeType: "positive" as const,
-      icon: Camera,
-      color: "text-purple-500"
-    },
-    {
-      title: "Revenue Earned",
-      value: "$1,247",
-      change: "+$89",
-      changeType: "positive" as const,
-      icon: DollarSign,
-      color: "text-green-500"
-    },
-    {
-      title: "Photo Downloads",
-      value: "342",
-      change: "+23",
-      changeType: "positive" as const,
-      icon: Eye,
-      color: "text-orange-500"
+  const [events, setEvents] = useState<Event[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [claims, setClaims] = useState<Claim[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      try {
+        const [eventsRes, paymentsRes, claimsRes] = await Promise.all([
+          fetch('/api/organizer/events'),
+          fetch('/api/organizer/payments'),
+          fetch('/api/organizer/claims'),
+        ]);
+        if (!cancelled) {
+          const [eventsData, paymentsData, claimsData] = await Promise.all([
+            eventsRes.ok ? eventsRes.json() : [],
+            paymentsRes.ok ? paymentsRes.json() : [],
+            claimsRes.ok ? claimsRes.json() : [],
+          ]);
+          setEvents(Array.isArray(eventsData) ? eventsData : []);
+          setPayments(Array.isArray(paymentsData) ? paymentsData : []);
+          setClaims(Array.isArray(claimsData) ? claimsData : []);
+        }
+      } catch {
+        if (!cancelled) {
+          setEvents([]);
+          setPayments([]);
+          setClaims([]);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     }
-  ];
+    load();
+    return () => { cancelled = true; };
+  }, []);
 
-  const quickStats = [
-    { label: "Active Events", value: "5", icon: Activity },
-    { label: "Pending Claims", value: "12", icon: Eye },
-    { label: "This Month Revenue", value: "$347", icon: TrendingUp },
-    { label: "Success Rate", value: "96.8%", icon: Star }
-  ];
+  const succeededPayments = useMemo(() => payments.filter((p) => p.status === 'succeeded'), [payments]);
+  const totalRevenue = useMemo(() => events.reduce((s, e) => s + (e.revenue ?? 0), 0), [events]);
+  const totalPhotos = useMemo(() => events.reduce((s, e) => s + (e.uploads ?? 0), 0), [events]);
+  const photoDownloads = useMemo(() => succeededPayments.length, [succeededPayments]);
+  const activeEvents = useMemo(() => events.filter((e) => e.status === 'active').length, [events]);
+  const pendingClaims = useMemo(() => claims.filter((c) => c.status === 'pending').length, [claims]);
+  const now = new Date();
+  const thisMonthRevenue = useMemo(
+    () =>
+      succeededPayments
+        .filter((p) => {
+          const t = new Date(p.createdAt);
+          return t.getFullYear() === now.getFullYear() && t.getMonth() === now.getMonth();
+        })
+        .reduce((s, p) => s + p.amount, 0),
+    [succeededPayments]
+  );
+  const totalClaimsForRate = claims.length;
+  const approvedOrPaidClaims = claims.filter((c) => c.status === 'approved' || c.status === 'paid').length;
+  const successRate =
+    totalClaimsForRate > 0 ? Math.round((approvedOrPaidClaims / totalClaimsForRate) * 1000) / 10 : 0;
 
-  const recentEvents = [
-    { id: 1, name: "Summer Wedding 2024", date: "2024-06-15", photos: 234, status: "active", revenue: 89.50 },
-    { id: 2, name: "Corporate Retreat", date: "2024-06-10", photos: 156, status: "completed", revenue: 67.20 },
-    { id: 3, name: "Birthday Party", date: "2024-06-08", photos: 89, status: "processing", revenue: 34.80 },
-    { id: 4, name: "College Reunion", date: "2024-06-05", photos: 445, status: "completed", revenue: 156.90 }
-  ];
+  const stats = useMemo(
+    () => [
+      {
+        title: 'My Events',
+        value: String(events.length),
+        change: '',
+        changeType: 'positive' as const,
+        icon: Calendar,
+        color: 'text-blue-500',
+      },
+      {
+        title: 'Total Photos',
+        value: totalPhotos.toLocaleString(),
+        change: '',
+        changeType: 'positive' as const,
+        icon: Camera,
+        color: 'text-purple-500',
+      },
+      {
+        title: 'Revenue Earned',
+        value: `$${totalRevenue.toFixed(2)}`,
+        change: '',
+        changeType: 'positive' as const,
+        icon: DollarSign,
+        color: 'text-green-500',
+      },
+      {
+        title: 'Photo Downloads',
+        value: String(photoDownloads),
+        change: '',
+        changeType: 'positive' as const,
+        icon: Eye,
+        color: 'text-orange-500',
+      },
+    ],
+    [events.length, totalPhotos, totalRevenue, photoDownloads]
+  );
+
+  const quickStats = useMemo(
+    () => [
+      { label: 'Active Events', value: String(activeEvents), icon: Activity },
+      { label: 'Pending Claims', value: String(pendingClaims), icon: Eye },
+      { label: 'This Month Revenue', value: `$${thisMonthRevenue.toFixed(2)}`, icon: TrendingUp },
+      { label: 'Success Rate', value: `${successRate}%`, icon: Star },
+    ],
+    [activeEvents, pendingClaims, thisMonthRevenue, successRate]
+  );
+
+  const chartEvents = useMemo(
+    () =>
+      events.map((e) => ({
+        date: e.date,
+        revenue: e.revenue ?? 0,
+        uploads: e.uploads ?? 0,
+      })),
+    [events]
+  );
+
+  const recentEvents = useMemo(
+    () =>
+      events.slice(0, 5).map((event) => ({
+        id: event.id,
+        name: event.name,
+        date: event.date,
+        photos: event.uploads ?? 0,
+        status: event.status,
+        revenue: event.revenue ?? 0,
+      })),
+    [events]
+  );
+
+  const activityItems = useMemo((): ActivityItem[] => {
+    const withDate: { date: string; item: ActivityItem }[] = [];
+    succeededPayments.slice(0, 10).forEach((p) => {
+      withDate.push({
+        date: p.createdAt,
+        item: {
+          id: `payment-${p.id}`,
+          type: 'payment',
+          message: `Payment received${p.userEmail ? ` from ${p.userEmail}` : ''} — $${p.amount.toFixed(2)}`,
+          time: formatRelativeTime(p.createdAt),
+          icon: CreditCard,
+        },
+      });
+    });
+    events.slice(0, 5).forEach((e) => {
+      withDate.push({
+        date: e.date,
+        item: {
+          id: `event-${e.id}`,
+          type: 'event',
+          message: `Event: ${e.name}`,
+          time: formatRelativeTime(e.date),
+          icon: Calendar,
+        },
+      });
+    });
+    withDate.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    return withDate.slice(0, 8).map(({ item }, i) => ({ ...item, id: `activity-${i}-${item.id}` }));
+  }, [events, succeededPayments]);
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'active': return 'bg-green-500';
-      case 'completed': return 'bg-blue-500';
-      case 'processing': return 'bg-orange-500';
-      default: return 'bg-gray-500';
+      case 'active':
+        return 'bg-green-500';
+      case 'completed':
+        return 'bg-blue-500';
+      case 'draft':
+        return 'bg-gray-500';
+      default:
+        return 'bg-gray-500';
     }
   };
+
+  if (loading) {
+    return (
+      <OrganizerLayout>
+        <div className="flex items-center justify-center min-h-[40vh]">
+          <p className="text-gray-500 dark:text-gray-400">Loading dashboard…</p>
+        </div>
+      </OrganizerLayout>
+    );
+  }
 
   return (
     <OrganizerLayout>
@@ -97,7 +240,7 @@ export default function OrganizerDashboard() {
           <div>
             <h1 className="text-3xl font-bold">Event Organizer Dashboard</h1>
             <p className="text-gray-600 dark:text-gray-300">
-              Welcome back! Here's what's happening with your events.
+              Welcome back! Here&apos;s what&apos;s happening with your events.
             </p>
           </div>
           <Button
@@ -142,13 +285,15 @@ export default function OrganizerDashboard() {
                       {stat.title}
                     </p>
                     <p className="text-2xl font-bold">{stat.value}</p>
-                    <p className={`text-sm ${
-                      stat.changeType === 'positive' 
-                        ? 'text-green-600 dark:text-green-400' 
-                        : 'text-red-600 dark:text-red-400'
-                    }`}>
-                      {stat.change} from last period
-                    </p>
+                    {stat.change ? (
+                      <p className={`text-sm ${
+                        stat.changeType === 'positive'
+                          ? 'text-green-600 dark:text-green-400'
+                          : 'text-red-600 dark:text-red-400'
+                      }`}>
+                        {stat.change} from last period
+                      </p>
+                    ) : null}
                   </div>
                   <stat.icon className={`w-8 h-8 ${stat.color}`} />
                 </div>
@@ -168,7 +313,7 @@ export default function OrganizerDashboard() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <OverviewChart />
+              <OverviewChart events={chartEvents} />
             </CardContent>
           </Card>
 
@@ -304,7 +449,7 @@ export default function OrganizerDashboard() {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <RecentActivity />
+                <RecentActivity activities={activityItems} />
               </CardContent>
             </Card>
           </TabsContent>
@@ -319,41 +464,46 @@ export default function OrganizerDashboard() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  <div className="flex items-start gap-3 p-4 border rounded-lg bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800">
-                    <AlertCircle className="w-5 h-5 text-green-500 flex-shrink-0 mt-0.5" />
-                    <div>
-                      <p className="font-medium text-green-800 dark:text-green-200">
-                        New photo uploads
-                      </p>
-                      <p className="text-sm text-green-700 dark:text-green-300">
-                        15 new photos uploaded to "Summer Wedding 2024"
-                      </p>
+                  {pendingClaims > 0 && (
+                    <div className="flex items-start gap-3 p-4 border rounded-lg bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800">
+                      <AlertCircle className="w-5 h-5 text-amber-500 flex-shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-medium text-amber-800 dark:text-amber-200">
+                          Pending claims
+                        </p>
+                        <p className="text-sm text-amber-700 dark:text-amber-300">
+                          You have {pendingClaims} claim{pendingClaims !== 1 ? 's' : ''} awaiting review.
+                        </p>
+                        <Link href="/organizer/claims">
+                          <Button variant="outline" size="sm" className="mt-2">
+                            Review claims
+                          </Button>
+                        </Link>
+                      </div>
                     </div>
-                  </div>
-                  
-                  <div className="flex items-start gap-3 p-4 border rounded-lg bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800">
-                    <AlertCircle className="w-5 h-5 text-blue-500 flex-shrink-0 mt-0.5" />
-                    <div>
-                      <p className="font-medium text-blue-800 dark:text-blue-200">
-                        Payment received
-                      </p>
-                      <p className="text-sm text-blue-700 dark:text-blue-300">
-                        $3.99 payment received for photo download
-                      </p>
+                  )}
+                  {succeededPayments.slice(0, 3).map((p) => (
+                    <div key={p.id} className="flex items-start gap-3 p-4 border rounded-lg bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800">
+                      <AlertCircle className="w-5 h-5 text-blue-500 flex-shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-medium text-blue-800 dark:text-blue-200">
+                          Payment received
+                        </p>
+                        <p className="text-sm text-blue-700 dark:text-blue-300">
+                          ${p.amount.toFixed(2)}{p.userEmail ? ` from ${p.userEmail}` : ''}
+                          {p.eventName ? ` — ${p.eventName}` : ''}
+                        </p>
+                        <p className="text-xs text-blue-600 dark:text-blue-400 mt-1">
+                          {formatRelativeTime(p.createdAt)}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-
-                  <div className="flex items-start gap-3 p-4 border rounded-lg bg-purple-50 dark:bg-purple-900/20 border-purple-200 dark:border-purple-800">
-                    <AlertCircle className="w-5 h-5 text-purple-500 flex-shrink-0 mt-0.5" />
-                    <div>
-                      <p className="font-medium text-purple-800 dark:text-purple-200">
-                        Event reminder
-                      </p>
-                      <p className="text-sm text-purple-700 dark:text-purple-300">
-                        "Corporate Retreat" event starts in 2 days
-                      </p>
-                    </div>
-                  </div>
+                  ))}
+                  {pendingClaims === 0 && succeededPayments.length === 0 && (
+                    <p className="text-sm text-gray-500 dark:text-gray-400 py-4">
+                      No notifications right now.
+                    </p>
+                  )}
                 </div>
               </CardContent>
             </Card>
