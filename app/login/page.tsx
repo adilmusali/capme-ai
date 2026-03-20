@@ -14,6 +14,10 @@ import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/contexts/auth-context';
 import type { AppRole } from '@/lib/types';
 
+type ProfileResponse = {
+  role: string;
+};
+
 function redirectByRole(role: AppRole, router: ReturnType<typeof useRouter>) {
   switch (role) {
     case 'admin':
@@ -28,6 +32,19 @@ function redirectByRole(role: AppRole, router: ReturnType<typeof useRouter>) {
     default:
       router.replace('/');
   }
+}
+
+async function fetchProfileWithRetry(attempts = 3): Promise<ProfileResponse | null> {
+  for (let attemptIndex = 0; attemptIndex < attempts; attemptIndex += 1) {
+    const response = await fetch('/api/auth/profile', { cache: 'no-store', credentials: 'same-origin' });
+    if (response.ok) {
+      return response.json();
+    }
+    if (attemptIndex < attempts - 1) {
+      await new Promise((resolve) => setTimeout(resolve, 300 * (attemptIndex + 1)));
+    }
+  }
+  return null;
 }
 
 export default function LoginPage() {
@@ -70,17 +87,6 @@ export default function LoginPage() {
       }
 
       toast.success('Welcome back!');
-
-      // Fetch profile from server (reads session from cookies) - more reliable
-      // than client-side fetch which can have RLS/timing issues.
-      const fetchProfileWithRetry = async (attempts = 3): Promise<{ role: string } | null> => {
-        for (let i = 0; i < attempts; i++) {
-          const res = await fetch('/api/auth/profile', { cache: 'no-store', credentials: 'same-origin' });
-          if (res.ok) return res.json();
-          if (i < attempts - 1) await new Promise((r) => setTimeout(r, 300 * (i + 1)));
-        }
-        return null;
-      };
 
       const profile = await fetchProfileWithRetry();
       if (profile?.role) {

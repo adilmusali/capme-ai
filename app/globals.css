@@ -121,3 +121,22 @@
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3);
 }
+
+/* Scroll-triggered fade-in for stats and feature cards */
+.scroll-fade-in {
+  opacity: 0;
+  transform: translateY(1rem);
+  transition: opacity 0.5s ease-out, transform 0.5s ease-out;
+}
+
+.scroll-fade-in-visible .scroll-fade-in {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.scroll-fade-in-visible .scroll-fade-in:nth-child(1) { transition-delay: 0ms; }
+.scroll-fade-in-visible .scroll-fade-in:nth-child(2) { transition-delay: 80ms; }
+.scroll-fade-in-visible .scroll-fade-in:nth-child(3) { transition-delay: 160ms; }
+.scroll-fade-in-visible .scroll-fade-in:nth-child(4) { transition-delay: 240ms; }
+.scroll-fade-in-visible .scroll-fade-in:nth-child(5) { transition-delay: 320ms; }
+.scroll-fade-in-visible .scroll-fade-in:nth-child(6) { transition-delay: 400ms; }

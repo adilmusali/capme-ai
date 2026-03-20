@@ -15,6 +15,20 @@ import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/contexts/auth-context';
 import type { AppRole } from '@/lib/types';
 
+type SignupFormState = {
+  name: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
+};
+
+const INITIAL_FORM_STATE: SignupFormState = {
+  name: '',
+  email: '',
+  password: '',
+  confirmPassword: '',
+};
+
 function redirectByRole(role: AppRole, router: ReturnType<typeof useRouter>) {
   switch (role) {
     case 'admin':
@@ -34,16 +48,18 @@ function redirectByRole(role: AppRole, router: ReturnType<typeof useRouter>) {
 export default function SignupPage() {
   const router = useRouter();
   const { user, role, loading: authLoading } = useAuth();
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    password: '',
-    confirmPassword: '',
-  });
+  const [formData, setFormData] = useState<SignupFormState>(INITIAL_FORM_STATE);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [agreeToTerms, setAgreeToTerms] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+
+  const updateFormField =
+    <Field extends keyof SignupFormState>(field: Field) =>
+    (event: React.ChangeEvent<HTMLInputElement>) => {
+      const { value } = event.target;
+      setFormData((previousFormData) => ({ ...previousFormData, [field]: value }));
+    };
 
   // Redirect if already logged in
   useEffect(() => {
@@ -166,7 +182,7 @@ export default function SignupPage() {
                   <Input
                     id="name"
                     value={formData.name}
-                    onChange={(e) => setFormData((prev) => ({ ...prev, name: e.target.value }))}
+                    onChange={updateFormField('name')}
                     placeholder="Your name"
                     required
                   />
@@ -180,7 +196,7 @@ export default function SignupPage() {
                     id="email"
                     type="email"
                     value={formData.email}
-                    onChange={(e) => setFormData((prev) => ({ ...prev, email: e.target.value }))}
+                    onChange={updateFormField('email')}
                     placeholder="you@example.com"
                     required
                   />
@@ -192,7 +208,7 @@ export default function SignupPage() {
                       id="password"
                       type={showPassword ? 'text' : 'password'}
                       value={formData.password}
-                      onChange={(e) => setFormData((prev) => ({ ...prev, password: e.target.value }))}
+                      onChange={updateFormField('password')}
                       placeholder="8+ characters"
                       className="pr-10"
                       required
@@ -217,7 +233,7 @@ export default function SignupPage() {
                       id="confirmPassword"
                       type={showConfirmPassword ? 'text' : 'password'}
                       value={formData.confirmPassword}
-                      onChange={(e) => setFormData((prev) => ({ ...prev, confirmPassword: e.target.value }))}
+                      onChange={updateFormField('confirmPassword')}
                       placeholder="Confirm your password"
                       className="pr-10"
                       required

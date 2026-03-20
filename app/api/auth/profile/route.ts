@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
+type Profile = {
+  role: string;
+  status: string | null;
+};
+
 /**
  * Get the current user's profile (role, status) from server-side session.
  * Used after login to determine redirect - more reliable than client-side profile fetch.
@@ -8,12 +13,14 @@ import { createServerSupabaseClient } from '@/lib/supabase/server';
 export async function GET() {
   try {
     const supabase = await createServerSupabaseClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
     if (!user) {
       return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
     }
 
-    const { data: profile, error } = await (supabase as any)
+    const { data: profile, error } = await supabase
       .from('profiles')
       .select('role, status')
       .eq('id', user.id)
@@ -32,7 +39,9 @@ export async function GET() {
       return NextResponse.json({ error: 'Profile not found' }, { status: 404 });
     }
 
-    return NextResponse.json({ role: profile.role, status: profile.status });
+    const typedProfile = profile as Profile;
+
+    return NextResponse.json({ role: typedProfile.role, status: typedProfile.status });
   } catch {
     return NextResponse.json({ error: 'Failed to fetch profile' }, { status: 500 });
   }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -26,6 +26,25 @@ import { ThemeToggle } from '@/components/theme-toggle';
 
 export default function Home() {
   const [hoveredFeature, setHoveredFeature] = useState<number | null>(null);
+  const [statsInView, setStatsInView] = useState(false);
+  const [featuresInView, setFeaturesInView] = useState(false);
+  const statsRef = useRef<HTMLDivElement>(null);
+  const featuresRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.target === statsRef.current) setStatsInView(entry.isIntersecting);
+          if (entry.target === featuresRef.current) setFeaturesInView(entry.isIntersecting);
+        });
+      },
+      { threshold: 0.1, rootMargin: '0px 0px -40px 0px' }
+    );
+    if (statsRef.current) observer.observe(statsRef.current);
+    if (featuresRef.current) observer.observe(featuresRef.current);
+    return () => observer.disconnect();
+  }, []);
 
   const features = [
     {
@@ -88,11 +107,14 @@ export default function Home() {
       {/* Hero Section */}
       <section className="container mx-auto px-4 py-16 text-center">
         <div className="max-w-4xl mx-auto">
-          {/* <Badge variant="secondary" className="mb-4">
-            <Sparkles className="w-4 h-4 mr-2" />
+          <Badge
+            variant="secondary"
+            className="mb-6 inline-flex items-center gap-2 rounded-full border border-purple-200 bg-gradient-to-r from-purple-50 to-cyan-50 px-4 py-1.5 text-sm font-semibold text-purple-700 shadow-sm dark:border-purple-500/30 dark:from-purple-950/40 dark:to-cyan-950/40 dark:text-purple-200"
+          >
+            <Sparkles className="h-4 w-4 text-purple-500 dark:text-cyan-400" />
             AI-Powered
-          </Badge> */}
-          
+          </Badge>
+
           <h1 className="text-4xl md:text-6xl font-bold mb-6 bg-gradient-to-r from-purple-600 via-blue-600 to-cyan-600 bg-clip-text text-transparent leading-tight">
             Find Your Photos with
             <br />
@@ -102,10 +124,34 @@ export default function Home() {
           <p className="text-xl text-gray-600 dark:text-gray-300 mb-8 max-w-2xl mx-auto">
             Upload photos at events, then use our AI to instantly find and download all photos containing your face. No more scrolling through hundreds of photos!
           </p>
+
+          {/* 3-step How it works strip */}
+          <div className="mb-12 flex flex-wrap items-center justify-center gap-4 sm:gap-6">
+            <div className="flex items-center gap-2 rounded-xl border border-purple-100 bg-white/80 px-4 py-3 shadow-sm dark:border-purple-500/20 dark:bg-gray-800/80">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-100 dark:bg-blue-500/20">
+                <Upload className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+              </div>
+              <span className="font-semibold text-gray-800 dark:text-gray-100">Upload</span>
+            </div>
+            <ArrowRight className="h-5 w-5 shrink-0 text-purple-400 dark:text-cyan-400" aria-hidden />
+            <div className="flex items-center gap-2 rounded-xl border border-purple-100 bg-white/80 px-4 py-3 shadow-sm dark:border-purple-500/20 dark:bg-gray-800/80">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-purple-100 dark:bg-purple-500/20">
+                <Sparkles className="h-5 w-5 text-purple-600 dark:text-purple-300" />
+              </div>
+              <span className="font-semibold text-gray-800 dark:text-gray-100">Match</span>
+            </div>
+            <ArrowRight className="h-5 w-5 shrink-0 text-purple-400 dark:text-cyan-400" aria-hidden />
+            <div className="flex items-center gap-2 rounded-xl border border-purple-100 bg-white/80 px-4 py-3 shadow-sm dark:border-purple-500/20 dark:bg-gray-800/80">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-green-100 dark:bg-green-500/20">
+                <Download className="h-5 w-5 text-green-600 dark:text-green-400" />
+              </div>
+              <span className="font-semibold text-gray-800 dark:text-gray-100">Download</span>
+            </div>
+          </div>
           
           <div className="flex flex-col sm:flex-row gap-4 justify-center mb-12">
             <Link href="/find-photos">
-              <Button size="lg" className="bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white">
+              <Button size="lg" className="bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white shadow-lg shadow-purple-500/40 hover:shadow-xl hover:shadow-purple-500/50 transition-shadow duration-300">
                 <Search className="w-5 h-5 mr-2" />
                 Find My Photos
                 <ArrowRight className="w-5 h-5 ml-2" />
@@ -134,9 +180,12 @@ export default function Home() {
           </div>
 
           {/* Stats */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 max-w-3xl mx-auto">
+          <div
+            ref={statsRef}
+            className={`grid grid-cols-2 md:grid-cols-4 gap-6 max-w-3xl mx-auto ${statsInView ? 'scroll-fade-in-visible' : ''}`}
+          >
             {stats.map((stat, index) => (
-              <Card key={index} className="glass-effect border-0">
+              <Card key={index} className="scroll-fade-in glass-effect border-0">
                 <CardContent className="p-4 text-center">
                   <stat.icon className="w-8 h-8 mx-auto mb-2 text-purple-500" />
                   <div className="text-2xl font-bold text-gray-900 dark:text-white">
@@ -153,7 +202,8 @@ export default function Home() {
       </section>
 
       {/* Features Section */}
-      <section className="container mx-auto px-4 py-16">
+      <section className="bg-purple-50/70 py-16 dark:bg-purple-950/30">
+        <div className="container mx-auto px-4">
         <div className="text-center mb-12">
           <h2 className="text-3xl md:text-4xl font-bold mb-4">
             How It Works
@@ -163,11 +213,14 @@ export default function Home() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 max-w-6xl mx-auto">
+        <div
+          ref={featuresRef}
+          className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 max-w-6xl mx-auto ${featuresInView ? 'scroll-fade-in-visible' : ''}`}
+        >
           {features.map((feature, index) => (
             <Card 
               key={index}
-              className={`card-hover cursor-pointer transition-all duration-300 glass-effect ${
+              className={`scroll-fade-in card-hover cursor-pointer transition-all duration-300 glass-effect ${
                 hoveredFeature === index ? 'scale-105 shadow-xl' : ''
               }`}
               onMouseEnter={() => setHoveredFeature(index)}
@@ -184,6 +237,7 @@ export default function Home() {
               </CardContent>
             </Card>
           ))}
+        </div>
         </div>
       </section>
 
@@ -227,7 +281,8 @@ export default function Home() {
       </section>
 
       {/* CTA Section */}
-      <section className="container mx-auto px-4 py-16">
+      <section className="bg-cyan-50/60 py-16 dark:bg-cyan-950/30">
+        <div className="container mx-auto px-4">
         <Card className="max-w-4xl mx-auto bg-gradient-to-r from-purple-600 to-cyan-600 border-0 text-white">
           <CardContent className="p-12 text-center">
             <h2 className="text-3xl md:text-4xl font-bold mb-4">
@@ -252,6 +307,7 @@ export default function Home() {
             </div>
           </CardContent>
         </Card>
+        </div>
       </section>
 
       {/* Footer */}
@@ -261,16 +317,16 @@ export default function Home() {
             {/* Brand */}
             <div className="md:col-span-1">
               <div className="flex items-center gap-2 mb-4">
-                <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500 to-cyan-500 flex items-center justify-center">
-                  <Camera className="w-5 h-5 text-white" />
-                </div>
-                <span className="text-xl font-bold bg-gradient-to-r from-purple-600 to-cyan-600 bg-clip-text text-transparent">
-                  Capme.ai
-                </span>
+<div className="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500 to-cyan-500 flex items-center justify-center">
+                <Camera className="w-5 h-5 text-white" />
               </div>
-              <p className="text-sm text-gray-600 dark:text-gray-300 mb-4">
-                AI-powered photo discovery platform for events. Find your memories instantly.
-              </p>
+              <span className="text-xl font-bold bg-gradient-to-r from-purple-600 to-cyan-600 bg-clip-text text-transparent">
+                Capme.ai
+              </span>
+            </div>
+            <p className="text-sm text-gray-600 dark:text-gray-300 mb-4">
+              AI-powered photo discovery platform for events. Find your memories instantly.
+            </p>
               {/* Social Media Icons */}
               <div className="flex gap-3">
                 <a 

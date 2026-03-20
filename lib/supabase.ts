@@ -289,6 +289,76 @@ export type Database = {
           updated_at?: string;
         };
       };
+      wallets: {
+        Row: {
+          id: string;
+          user_id: string;
+          currency: string;
+          current_balance: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          currency: string;
+          current_balance?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          currency?: string;
+          current_balance?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+      };
+      wallet_transactions: {
+        Row: {
+          id: string;
+          wallet_id: string;
+          type: 'topup' | 'spend' | 'refund' | 'adjustment';
+          amount: number;
+          balance_before: number | null;
+          balance_after: number | null;
+          source: 'payment_provider' | 'wallet' | 'admin';
+          external_payment_id: string | null;
+          order_id: string | null;
+          event_id: string | null;
+          note: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          wallet_id: string;
+          type: 'topup' | 'spend' | 'refund' | 'adjustment';
+          amount: number;
+          balance_before?: number | null;
+          balance_after?: number | null;
+          source?: 'payment_provider' | 'wallet' | 'admin';
+          external_payment_id?: string | null;
+          order_id?: string | null;
+          event_id?: string | null;
+          note?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          wallet_id?: string;
+          type?: 'topup' | 'spend' | 'refund' | 'adjustment';
+          amount?: number;
+          balance_before?: number | null;
+          balance_after?: number | null;
+          source?: 'payment_provider' | 'wallet' | 'admin';
+          external_payment_id?: string | null;
+          order_id?: string | null;
+          event_id?: string | null;
+          note?: string | null;
+          created_at?: string;
+        };
+      };
     };
   };
 };
