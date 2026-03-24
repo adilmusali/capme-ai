@@ -1,10 +1,17 @@
 import type { Event, MediaFile, Claim, Payment } from './types';
 
+const defaultUploadPolicy = {
+  uploadExpiresAt: null,
+  uploadMaxFilesTotal: null,
+  uploadLinksEnabled: true,
+  uploadPasscodeRequired: false,
+} as const;
+
 export const MOCK_EVENTS: Event[] = [
-  { id: 'evt_001', name: 'Summer Wedding 2024', date: '2024-06-15', status: 'active', uploads: 234, claims: 45, revenue: 180, qrCode: 'https://capme.ai/upload/evt_001', qrScans: 412 },
-  { id: 'evt_002', name: 'Corporate Retreat', date: '2024-06-10', status: 'completed', uploads: 156, claims: 23, revenue: 92, qrCode: 'https://capme.ai/upload/evt_002', qrScans: 189 },
-  { id: 'evt_003', name: 'Birthday Party', date: '2024-06-08', status: 'active', uploads: 89, claims: 12, revenue: 48, qrCode: 'https://capme.ai/upload/evt_003', qrScans: 67 },
-  { id: 'evt_004', name: 'College Reunion', date: '2024-06-05', status: 'completed', uploads: 445, claims: 78, revenue: 312, qrCode: 'https://capme.ai/upload/evt_004', qrScans: 523 },
+  { id: 'evt_001', name: 'Summer Wedding 2024', date: '2024-06-15', status: 'active', uploads: 234, claims: 45, revenue: 180, qrCode: 'https://capme.ai/upload/evt_001', qrScans: 412, ...defaultUploadPolicy },
+  { id: 'evt_002', name: 'Corporate Retreat', date: '2024-06-10', status: 'completed', uploads: 156, claims: 23, revenue: 92, qrCode: 'https://capme.ai/upload/evt_002', qrScans: 189, ...defaultUploadPolicy },
+  { id: 'evt_003', name: 'Birthday Party', date: '2024-06-08', status: 'active', uploads: 89, claims: 12, revenue: 48, qrCode: 'https://capme.ai/upload/evt_003', qrScans: 67, ...defaultUploadPolicy },
+  { id: 'evt_004', name: 'College Reunion', date: '2024-06-05', status: 'completed', uploads: 445, claims: 78, revenue: 312, qrCode: 'https://capme.ai/upload/evt_004', qrScans: 523, ...defaultUploadPolicy },
 ];
 
 export const MOCK_MEDIA_FILES: MediaFile[] = [

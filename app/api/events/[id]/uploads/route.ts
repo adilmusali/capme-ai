@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { fetchEventFromSupabase } from '@/lib/events-api';
+import { fetchEventFromSupabase, fetchGuestUploadPolicyContext } from '@/lib/events-api';
 import {
   fetchUploadsByEventId,
   insertUploadInSupabase,
   type InsertUploadPayload,
 } from '@/lib/uploads-api';
 import { createServiceRoleClient } from '@/lib/supabase/server';
-import { jsonError } from '@/lib/api-response';
+import { jsonError, jsonFromUploadPolicyResult } from '@/lib/api-response';
+import { evaluateUploadPolicy } from '@/lib/upload-policy';
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB
 const ALLOWED_TYPES = [
@@ -58,8 +59,9 @@ export async function GET(
 
 /**
  * POST /api/events/[id]/uploads
- * Upload one or more files for an event. Multipart form: "files" (multiple), optional "uploaderName", "uploaderEmail".
- * Public (no auth) so guests can upload via upload link.
+ * Multipart form: file field(s) (any key, non-empty File parts), optional `uploaderName`, `uploaderEmail`,
+ * optional `passcode` or `uploadPasscode` when the event requires one.
+ * Public (no auth). Enforces upload policy (enabled, expiry, max files, passcode) before storage.
  */
 export async function POST(
   request: NextRequest,
@@ -71,14 +73,12 @@ export async function POST(
   }
 
   try {
-    const event = await fetchEventFromSupabase(eventId);
-    if (!event) {
-      return jsonError('Event not found', 404);
-    }
-
     const formData = await request.formData();
     const uploaderName = (formData.get('uploaderName') as string)?.trim() || null;
     const uploaderEmail = (formData.get('uploaderEmail') as string)?.trim() || null;
+    const passcodeRaw = formData.get('passcode') ?? formData.get('uploadPasscode');
+    const passcodePlain =
+      typeof passcodeRaw === 'string' ? passcodeRaw : passcodeRaw != null ? String(passcodeRaw) : null;
 
     const files: File[] = [];
     formData.forEach((value) => {
@@ -86,6 +86,31 @@ export async function POST(
     });
     if (files.length === 0) {
       return jsonError('No files provided', 400);
+    }
+
+    const client = createServiceRoleClient();
+    const policyCtx = await fetchGuestUploadPolicyContext(eventId, client);
+    if (!policyCtx.found) {
+      return jsonError('Event not found', 404);
+    }
+
+    const passcodeRequired =
+      policyCtx.uploadPasscodeRequired ||
+      !!(policyCtx.uploadPasscodeHash && policyCtx.uploadPasscodeHash.length > 0);
+
+    const policyResult = await evaluateUploadPolicy({
+      uploadLinksEnabled: policyCtx.uploadLinksEnabled,
+      uploadExpiresAt: policyCtx.uploadExpiresAt,
+      uploadMaxFilesTotal: policyCtx.uploadMaxFilesTotal,
+      currentUploadCount: policyCtx.currentUploadCount,
+      incomingFileCount: files.length,
+      uploadPasscodeRequired: passcodeRequired,
+      uploadPasscodeHash: policyCtx.uploadPasscodeHash,
+      passcodePlain,
+    });
+    const policyResponse = jsonFromUploadPolicyResult(policyResult);
+    if (policyResponse) {
+      return policyResponse;
     }
 
     for (const file of files) {
@@ -102,8 +127,6 @@ export async function POST(
         );
       }
     }
-
-    const client = createServiceRoleClient();
     const results: Awaited<ReturnType<typeof insertUploadInSupabase>>[] = [];
 
     for (const file of files) {

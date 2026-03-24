@@ -72,6 +72,11 @@ export type Database = {
           status: string;
           qr_code_url: string;
           organizer_id: string | null;
+          budget: number | null;
+          upload_expires_at: string | null;
+          upload_max_files_total: number | null;
+          upload_passcode_hash: string | null;
+          upload_links_enabled: boolean;
           created_at: string;
           updated_at: string;
         };
@@ -82,6 +87,11 @@ export type Database = {
           status?: string;
           qr_code_url: string;
           organizer_id?: string | null;
+          budget?: number | null;
+          upload_expires_at?: string | null;
+          upload_max_files_total?: number | null;
+          upload_passcode_hash?: string | null;
+          upload_links_enabled?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -92,6 +102,11 @@ export type Database = {
           status?: string;
           qr_code_url?: string;
           organizer_id?: string | null;
+          budget?: number | null;
+          upload_expires_at?: string | null;
+          upload_max_files_total?: number | null;
+          upload_passcode_hash?: string | null;
+          upload_links_enabled?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -107,6 +122,12 @@ export type Database = {
           uploads_count: number;
           claims_count: number;
           revenue: number;
+          qr_scans_count: number;
+          budget: number | null;
+          upload_expires_at: string | null;
+          upload_max_files_total: number | null;
+          upload_links_enabled: boolean;
+          upload_passcode_required: boolean;
         };
         Insert: Record<string, never>;
         Update: Record<string, never>;

@@ -28,6 +28,14 @@ export interface Event {
   organizerId?: string | null;
   qrScans: number;
   budget?: number | null;
+  /** ISO 8601 (UTC). When set, guest uploads are rejected after this instant. */
+  uploadExpiresAt: string | null;
+  /** When set, caps total upload rows for this event. */
+  uploadMaxFilesTotal: number | null;
+  /** When false, guest upload endpoints reject new uploads. */
+  uploadLinksEnabled: boolean;
+  /** True when a guest passcode is configured (secret is never exposed). */
+  uploadPasscodeRequired: boolean;
 }
 
 export interface MediaFile {

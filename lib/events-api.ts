@@ -9,7 +9,14 @@ function toEventStatus(s: string | null | undefined): Event['status'] {
   return EVENT_STATUSES.includes(s as EventStatus) ? (s as Event['status']) : 'active';
 }
 
-/** Row from events table or events_with_aggregates view */
+/** Columns for events_with_aggregates (no passcode hash). */
+const EVENT_WITH_AGGREGATES_SELECT =
+  'id, name, date, status, qr_code_url, uploads_count, claims_count, revenue, organizer_id, qr_scans_count, budget, upload_expires_at, upload_max_files_total, upload_links_enabled, upload_passcode_required' as const;
+
+/**
+ * events table row shape for selects. `upload_passcode_hash` is only used to derive
+ * uploadPasscodeRequired and must never be returned on the public Event type.
+ */
 type EventRow = {
   id: string;
   name: string;
@@ -22,7 +29,32 @@ type EventRow = {
   organizer_id?: string | null;
   qr_scans_count?: number;
   budget?: number | null;
+  upload_expires_at?: string | null;
+  upload_max_files_total?: number | null;
+  upload_links_enabled?: boolean | null;
+  /** Present only on events table rows; never expose to clients. */
+  upload_passcode_required?: boolean | null;
+  upload_passcode_hash?: string | null;
 };
+
+function mapUploadPolicyFields(row: EventRow): Pick<
+  Event,
+  'uploadExpiresAt' | 'uploadMaxFilesTotal' | 'uploadLinksEnabled' | 'uploadPasscodeRequired'
+> {
+  const passcodeRequired =
+    typeof row.upload_passcode_required === 'boolean'
+      ? row.upload_passcode_required
+      : !!(row.upload_passcode_hash && row.upload_passcode_hash.length > 0);
+  return {
+    uploadExpiresAt: row.upload_expires_at ?? null,
+    uploadMaxFilesTotal:
+      typeof row.upload_max_files_total === 'number' && Number.isFinite(row.upload_max_files_total)
+        ? row.upload_max_files_total
+        : null,
+    uploadLinksEnabled: row.upload_links_enabled !== false,
+    uploadPasscodeRequired: passcodeRequired,
+  };
+}
 
 /**
  * Map Supabase event row (or events_with_aggregates view row) to app Event type.
@@ -41,6 +73,7 @@ function mapRowToEvent(row: EventRow): Event {
     organizerId: row.organizer_id ?? undefined,
     qrScans: typeof row.qr_scans_count === 'number' ? row.qr_scans_count : 0,
     budget: row.budget != null ? Number(row.budget) : undefined,
+    ...mapUploadPolicyFields(row),
   };
 }
 
@@ -51,7 +84,7 @@ function mapRowToEvent(row: EventRow): Event {
 export async function fetchEventsFromSupabase(): Promise<Event[]> {
   const { data, error } = await (supabase as any)
     .from('events_with_aggregates')
-    .select('id, name, date, status, qr_code_url, uploads_count, claims_count, revenue, organizer_id, qr_scans_count, budget')
+    .select(EVENT_WITH_AGGREGATES_SELECT)
     .order('date', { ascending: false });
 
   if (error) {
@@ -69,7 +102,9 @@ export async function fetchEventsFromSupabase(): Promise<Event[]> {
 async function fetchEventsFromEventsTable(): Promise<Event[]> {
   const { data, error } = await supabase
     .from('events')
-    .select('id, name, date, status, qr_code_url, organizer_id, budget')
+    .select(
+      'id, name, date, status, qr_code_url, organizer_id, budget, upload_expires_at, upload_max_files_total, upload_links_enabled, upload_passcode_hash'
+    )
     .order('date', { ascending: false });
 
   if (error) return [];
@@ -83,7 +118,7 @@ async function fetchEventsFromEventsTable(): Promise<Event[]> {
 export async function fetchEventFromSupabase(id: string): Promise<Event | null> {
   const { data, error } = await (supabase as any)
     .from('events_with_aggregates')
-    .select('id, name, date, status, qr_code_url, uploads_count, claims_count, revenue, organizer_id, qr_scans_count, budget')
+    .select(EVENT_WITH_AGGREGATES_SELECT)
     .eq('id', id)
     .single();
 
@@ -101,7 +136,9 @@ export async function fetchEventFromSupabase(id: string): Promise<Event | null> 
 async function fetchEventFromEventsTable(id: string): Promise<Event | null> {
   const { data, error } = await supabase
     .from('events')
-    .select('id, name, date, status, qr_code_url, organizer_id, budget')
+    .select(
+      'id, name, date, status, qr_code_url, organizer_id, budget, upload_expires_at, upload_max_files_total, upload_links_enabled, upload_passcode_hash'
+    )
     .eq('id', id)
     .single();
 
@@ -130,7 +167,9 @@ export async function insertEventIntoSupabase(
   const { data, error } = await (db as any)
     .from('events')
     .insert(insertRow)
-    .select('id, name, date, status, qr_code_url, organizer_id, budget')
+    .select(
+      'id, name, date, status, qr_code_url, organizer_id, budget, upload_expires_at, upload_max_files_total, upload_links_enabled'
+    )
     .single();
 
   if (error) {
@@ -153,7 +192,7 @@ export async function fetchEventsByOrganizerId(
   const db = client ?? supabase;
   const { data, error } = await (db as any)
     .from('events_with_aggregates')
-    .select('id, name, date, status, qr_code_url, uploads_count, claims_count, revenue, organizer_id, qr_scans_count, budget')
+    .select(EVENT_WITH_AGGREGATES_SELECT)
     .eq('organizer_id', organizerId)
     .order('date', { ascending: false });
 
@@ -173,7 +212,9 @@ async function fetchEventsByOrganizerIdFromTable(
 ): Promise<Event[]> {
   const { data, error } = await (client as any)
     .from('events')
-    .select('id, name, date, status, qr_code_url, organizer_id, budget')
+    .select(
+      'id, name, date, status, qr_code_url, organizer_id, budget, upload_expires_at, upload_max_files_total, upload_links_enabled, upload_passcode_hash'
+    )
     .eq('organizer_id', organizerId)
     .order('date', { ascending: false });
 
@@ -203,7 +244,9 @@ export async function updateEventInSupabase(
     .from('events')
     .update(updates)
     .eq('id', id)
-    .select('id, name, date, status, qr_code_url, organizer_id, budget')
+    .select(
+      'id, name, date, status, qr_code_url, organizer_id, budget, upload_expires_at, upload_max_files_total, upload_links_enabled, upload_passcode_hash'
+    )
     .maybeSingle();
 
   if (error) {
@@ -213,4 +256,93 @@ export async function updateEventInSupabase(
     return null;
   }
   return data ? mapRowToEvent(data) : null;
+}
+
+/** Server-only: upload count, policy flags, and passcode hash for guest POST /uploads. */
+export type GuestUploadPolicyContext =
+  | {
+      found: true;
+      currentUploadCount: number;
+      uploadLinksEnabled: boolean;
+      uploadExpiresAt: string | null;
+      uploadMaxFilesTotal: number | null;
+      uploadPasscodeRequired: boolean;
+      uploadPasscodeHash: string | null;
+    }
+  | { found: false };
+
+/**
+ * Load data required to run `evaluateUploadPolicy` (service role recommended).
+ * Uses `events_with_aggregates` for counts; reads `upload_passcode_hash` from `events`.
+ */
+export async function fetchGuestUploadPolicyContext(
+  eventId: string,
+  client: SupabaseClient<Database>
+): Promise<GuestUploadPolicyContext> {
+  const { data: agg, error: aggError } = await (client as any)
+    .from('events_with_aggregates')
+    .select(
+      'uploads_count, upload_expires_at, upload_max_files_total, upload_links_enabled, upload_passcode_required'
+    )
+    .eq('id', eventId)
+    .maybeSingle();
+
+  const { data: secretRow } = await (client as any)
+    .from('events')
+    .select('upload_passcode_hash')
+    .eq('id', eventId)
+    .maybeSingle();
+
+  if (aggError || !agg) {
+    const { data: ev, error: evError } = await (client as any)
+      .from('events')
+      .select(
+        'upload_expires_at, upload_max_files_total, upload_links_enabled, upload_passcode_hash'
+      )
+      .eq('id', eventId)
+      .maybeSingle();
+
+    if (evError || !ev) {
+      return { found: false };
+    }
+
+    const { count, error: countError } = await client
+      .from('uploads')
+      .select('*', { count: 'exact', head: true })
+      .eq('event_id', eventId);
+
+    const currentUploadCount = !countError && typeof count === 'number' ? count : 0;
+    const hash = (ev.upload_passcode_hash as string | null | undefined) ?? null;
+    const uploadPasscodeRequired = !!(hash && hash.length > 0);
+
+    return {
+      found: true,
+      currentUploadCount,
+      uploadLinksEnabled: ev.upload_links_enabled !== false,
+      uploadExpiresAt: ev.upload_expires_at ?? null,
+      uploadMaxFilesTotal:
+        typeof ev.upload_max_files_total === 'number' &&
+        Number.isFinite(ev.upload_max_files_total)
+          ? ev.upload_max_files_total
+          : null,
+      uploadPasscodeRequired,
+      uploadPasscodeHash: hash,
+    };
+  }
+
+  const hash = (secretRow?.upload_passcode_hash as string | null | undefined) ?? null;
+
+  return {
+    found: true,
+    currentUploadCount: typeof agg.uploads_count === 'number' ? agg.uploads_count : 0,
+    uploadLinksEnabled: agg.upload_links_enabled !== false,
+    uploadExpiresAt: agg.upload_expires_at ?? null,
+    uploadMaxFilesTotal:
+      typeof agg.upload_max_files_total === 'number' &&
+      Number.isFinite(agg.upload_max_files_total)
+        ? agg.upload_max_files_total
+        : null,
+    uploadPasscodeRequired: !!agg.upload_passcode_required,
+    uploadPasscodeHash: hash,
+  };
 }

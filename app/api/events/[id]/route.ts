@@ -6,6 +6,8 @@ import { jsonError } from '@/lib/api-response';
 
 /**
  * Public API: get a single event by id (e.g. for validating upload links).
+ * Response includes guest-safe upload policy: uploadExpiresAt, uploadMaxFilesTotal,
+ * uploadLinksEnabled, uploadPasscodeRequired (never includes passcode or hash).
  * No auth required.
  */
 export async function GET(
