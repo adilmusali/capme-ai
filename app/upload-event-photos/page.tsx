@@ -8,17 +8,18 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
-import { 
-  Camera, 
+import {
+  Camera,
   Search,
-  Upload, 
-  CheckCircle, 
+  Upload,
+  CheckCircle,
   AlertCircle,
   X,
   Play,
   Image as ImageIcon,
   Calendar,
-  Users
+  Users,
+  Lock,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Link from 'next/link';
@@ -26,6 +27,14 @@ import { ThemeToggle } from '@/components/theme-toggle';
 import { useRouter } from 'next/navigation';
 import type { Event } from '@/lib/types';
 import { GuestHeader } from '@/components/guest-header';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  getGuestUploadBlockedReason,
+  guestUploadBlockedDescription,
+  guestUploadBlockedTitle,
+  parseGuestUploadApiError,
+} from '@/lib/guest-upload-policy-ui';
+import type { UploadPolicyErrorCode } from '@/lib/upload-policy-codes';
 
 interface UploadedFile {
   id: string;
@@ -48,6 +57,11 @@ export default function UploadEventPhotosPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [eventFound, setEventFound] = useState<Event | null>(null);
   const [isDragActive, setIsDragActive] = useState(false);
+  const [passcode, setPasscode] = useState('');
+  const [policyApiError, setPolicyApiError] = useState<{
+    code: UploadPolicyErrorCode;
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -77,13 +91,17 @@ export default function UploadEventPhotosPage() {
   const selectEvent = (e: Event) => {
     setEventId(e.id);
     setEventFound(e);
+    setPasscode('');
+    setPolicyApiError(null);
     toast.success(`Event selected: ${e.name}`);
   };
 
   const handleEventIdChange = (value: string) => {
     setEventId(value);
-    const found = events.find((e) => e.id === value) ?? null;
+    const found = events.find((ev) => ev.id === value) ?? null;
     setEventFound(found);
+    setPasscode('');
+    setPolicyApiError(null);
     if (found && value.length === found.id.length) toast.success(`Event found: ${found.name}`);
   };
 
@@ -168,7 +186,17 @@ export default function UploadEventPhotosPage() {
       return;
     }
 
+    if (eventFound.uploadPasscodeRequired && !passcode.trim()) {
+      toast.error('Please enter the event passcode');
+      setPolicyApiError({
+        code: 'upload_passcode_required',
+        message: guestUploadBlockedDescription('upload_passcode_required'),
+      });
+      return;
+    }
+
     setIsSubmitting(true);
+    setPolicyApiError(null);
     setUploadedFiles(prev =>
       prev.map(f => ({ ...f, status: 'uploading' as const, progress: 0 }))
     );
@@ -180,6 +208,7 @@ export default function UploadEventPhotosPage() {
       }
       formData.set('uploaderName', participantName.trim());
       formData.set('uploaderEmail', participantEmail.trim());
+      if (passcode.trim()) formData.set('passcode', passcode.trim());
 
       const res = await fetch(`/api/events/${encodeURIComponent(eventId)}/uploads`, {
         method: 'POST',
@@ -188,8 +217,17 @@ export default function UploadEventPhotosPage() {
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        const message = typeof data?.error === 'string' ? data.error : 'Upload failed. Please try again.';
-        toast.error(message);
+        const parsed = parseGuestUploadApiError(data);
+        if (parsed) {
+          setPolicyApiError({ code: parsed.code, message: parsed.message });
+          toast.error(parsed.message);
+        } else {
+          const message =
+            typeof (data as { error?: string })?.error === 'string'
+              ? (data as { error: string }).error
+              : 'Upload failed. Please try again.';
+          toast.error(message);
+        }
         setUploadedFiles(prev => prev.map(f => ({ ...f, status: 'error' as const })));
         return;
       }
@@ -206,6 +244,8 @@ export default function UploadEventPhotosPage() {
       setIsSubmitting(false);
     }
   };
+
+  const uploadBlocked = eventFound ? getGuestUploadBlockedReason(eventFound) : null;
 
   const getStatusIcon = (status: string) => {
     switch (status) {
@@ -341,6 +381,27 @@ export default function UploadEventPhotosPage() {
                     </div>
                   </div>
                 )}
+
+                {eventFound?.uploadPasscodeRequired && !uploadBlocked && (
+                  <div className="mt-4">
+                    <Label htmlFor="guest-passcode">Event passcode</Label>
+                    <Input
+                      id="guest-passcode"
+                      type="password"
+                      autoComplete="off"
+                      value={passcode}
+                      onChange={(e) => {
+                        setPasscode(e.target.value);
+                        setPolicyApiError(null);
+                      }}
+                      placeholder="Code from your organizer"
+                      className="mt-1"
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Required to upload to this event.
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -389,14 +450,38 @@ export default function UploadEventPhotosPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
+              {policyApiError && (
+                <Alert variant="destructive">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertTitle>{guestUploadBlockedTitle(policyApiError.code)}</AlertTitle>
+                  <AlertDescription>
+                    {guestUploadBlockedDescription(policyApiError.code, policyApiError.message)}
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              {uploadBlocked && eventFound && (
+                <Alert>
+                  <Lock className="h-4 w-4" />
+                  <AlertTitle>{guestUploadBlockedTitle(uploadBlocked)}</AlertTitle>
+                  <AlertDescription>
+                    {guestUploadBlockedDescription(uploadBlocked)}
+                  </AlertDescription>
+                </Alert>
+              )}
+
               <div
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onDrop={handleDrop}
-                className={`border-2 border-dashed rounded-lg p-12 text-center cursor-pointer transition-colors ${
-                  isDragActive 
-                    ? 'border-purple-400 bg-purple-50 dark:bg-purple-900/20' 
-                    : 'border-gray-300 hover:border-purple-400 hover:bg-gray-50 dark:hover:bg-gray-800'
+                onDragOver={uploadBlocked ? undefined : handleDragOver}
+                onDragLeave={uploadBlocked ? undefined : handleDragLeave}
+                onDrop={uploadBlocked ? (e) => e.preventDefault() : handleDrop}
+                className={`border-2 border-dashed rounded-lg p-12 text-center transition-colors ${
+                  uploadBlocked
+                    ? 'border-muted bg-muted/30 cursor-not-allowed opacity-70'
+                    : `cursor-pointer ${
+                        isDragActive
+                          ? 'border-purple-400 bg-purple-50 dark:bg-purple-900/20'
+                          : 'border-gray-300 hover:border-purple-400 hover:bg-gray-50 dark:hover:bg-gray-800'
+                      }`
                 }`}
               >
                 <input
@@ -421,9 +506,12 @@ export default function UploadEventPhotosPage() {
                     <p className="text-gray-500 mb-4">
                       or click to browse your files
                     </p>
-                    <Button 
+                    <Button
                       type="button"
-                      onClick={() => document.getElementById('file-upload')?.click()}
+                      disabled={!!uploadBlocked}
+                      onClick={() => {
+                        if (!uploadBlocked) document.getElementById('file-upload')?.click();
+                      }}
                     >
                       <Upload className="w-4 h-4 mr-2" />
                       Choose Files
@@ -501,10 +589,18 @@ export default function UploadEventPhotosPage() {
           </Card>
 
           <div className="flex justify-center">
-            <Button 
-              size="lg" 
+            <Button
+              size="lg"
               onClick={handleSubmit}
-              disabled={isSubmitting || !eventFound || !participantName || !participantEmail || uploadedFiles.length === 0}
+              disabled={
+                isSubmitting ||
+                !eventFound ||
+                !!uploadBlocked ||
+                !participantName ||
+                !participantEmail ||
+                uploadedFiles.length === 0 ||
+                (eventFound?.uploadPasscodeRequired && !passcode.trim())
+              }
               className="bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white"
             >
               {isSubmitting ? (

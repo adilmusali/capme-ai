@@ -22,6 +22,7 @@ import { toast } from 'sonner';
 import type { Event } from '@/lib/types';
 import { EventViewModal } from './event-view-modal';
 import { getUploadUrl } from '@/lib/upload-links';
+import { getGuestUploadLinkStatus } from '@/lib/upload-link-status';
 
 function getStatusColor(status: string) {
   switch (status) {
@@ -70,7 +71,12 @@ export default function OrganizerEventsPage() {
   return (
     <OrganizerLayout>
       <Suspense fallback={null}>
-        <EventViewModal events={events} />
+        <EventViewModal
+          events={events}
+          onEventUpdated={(updated) =>
+            setEvents((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
+          }
+        />
       </Suspense>
       <div className="space-y-6">
         {/* Header */}
@@ -159,9 +165,14 @@ export default function OrganizerEventsPage() {
 
                   {/* Upload URL */}
                   <div className="bg-gradient-to-r from-purple-100 to-cyan-100 dark:from-purple-900/20 dark:to-cyan-900/20 rounded-lg p-3">
-                    <div className="flex items-center gap-2 mb-2">
-                      <QrCode className="w-4 h-4 text-purple-600" />
-                      <span className="text-sm font-medium">Upload URL</span>
+                    <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+                      <div className="flex items-center gap-2">
+                        <QrCode className="w-4 h-4 text-purple-600" />
+                        <span className="text-sm font-medium">Upload URL</span>
+                      </div>
+                      <Badge variant="secondary" className="text-[10px] uppercase tracking-wide">
+                        {getGuestUploadLinkStatus(event).label}
+                      </Badge>
                     </div>
                     <div className="text-xs font-mono bg-white dark:bg-gray-800 rounded px-2 py-1 break-all">
                       {displayUploadUrl}

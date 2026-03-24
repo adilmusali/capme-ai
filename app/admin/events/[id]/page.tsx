@@ -22,6 +22,8 @@ import {
 import { AdminLayout } from '@/components/admin-layout';
 import { toast } from 'sonner';
 import type { Event } from '@/lib/types';
+import { EventUploadPolicySettings } from '@/components/event-upload-policy-settings';
+import { getGuestUploadLinkStatus } from '@/lib/upload-link-status';
 
 function getStatusColor(status: string) {
   switch (status) {
@@ -329,10 +331,13 @@ export default function AdminEventDetailsPage() {
         {/* Upload URL / QR */}
         <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <QrCode className="w-5 h-5" />
-              Upload URL
-            </CardTitle>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-2">
+                <QrCode className="w-5 h-5" />
+                Upload URL
+              </CardTitle>
+              <Badge variant="outline">{getGuestUploadLinkStatus(event).label}</Badge>
+            </div>
             <CardDescription>
               Share this link or use it in a QR code so guests can upload photos
             </CardDescription>
@@ -348,6 +353,12 @@ export default function AdminEventDetailsPage() {
             </div>
           </CardContent>
         </Card>
+
+        <EventUploadPolicySettings
+          event={event}
+          onSaved={(updated) => setEvent(updated)}
+          className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20"
+        />
       </div>
     </AdminLayout>
   );

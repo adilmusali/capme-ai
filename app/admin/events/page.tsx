@@ -15,6 +15,9 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { Checkbox } from '@/components/ui/checkbox';
+import { uploadExpiresAtToLocalInput } from '@/components/event-upload-policy-settings';
 import {
   Select,
   SelectContent,
@@ -70,6 +73,11 @@ function AdminEventsPageInner() {
   const [editDate, setEditDate] = useState('');
   const [editBudget, setEditBudget] = useState<string>('');
   const [editStatus, setEditStatus] = useState<Event['status']>('active');
+  const [editUploadLinksEnabled, setEditUploadLinksEnabled] = useState(true);
+  const [editExpiresLocal, setEditExpiresLocal] = useState('');
+  const [editMaxFiles, setEditMaxFiles] = useState('');
+  const [editNewPasscode, setEditNewPasscode] = useState('');
+  const [editClearPasscode, setEditClearPasscode] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
 
   useEffect(() => {
@@ -167,6 +175,11 @@ function AdminEventsPageInner() {
     setEditDate(event.date);
     setEditBudget(event.budget != null ? String(event.budget) : '');
     setEditStatus(event.status);
+    setEditUploadLinksEnabled(event.uploadLinksEnabled);
+    setEditExpiresLocal(uploadExpiresAtToLocalInput(event.uploadExpiresAt));
+    setEditMaxFiles(event.uploadMaxFilesTotal != null ? String(event.uploadMaxFilesTotal) : '');
+    setEditNewPasscode('');
+    setEditClearPasscode(false);
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -178,10 +191,11 @@ function AdminEventsPageInner() {
     }
     setSavingEdit(true);
     try {
-      const body: { name: string; date: string; status: Event['status']; budget?: number | null } = {
+      const body: Record<string, unknown> = {
         name: editName.trim(),
         date: editDate,
         status: editStatus,
+        uploadLinksEnabled: editUploadLinksEnabled,
       };
       if (editBudget.trim() !== '') {
         const b = Number(editBudget);
@@ -189,6 +203,34 @@ function AdminEventsPageInner() {
       } else {
         body.budget = null;
       }
+
+      if (editExpiresLocal.trim() === '') {
+        body.uploadExpiresAt = null;
+      } else {
+        const d = new Date(editExpiresLocal);
+        if (Number.isNaN(d.getTime())) {
+          toast.error('Invalid guest upload expiry date');
+          setSavingEdit(false);
+          return;
+        }
+        body.uploadExpiresAt = d.toISOString();
+      }
+
+      if (editMaxFiles.trim() === '') {
+        body.uploadMaxFilesTotal = null;
+      } else {
+        const n = parseInt(editMaxFiles.trim(), 10);
+        if (Number.isNaN(n) || n < 0) {
+          toast.error('Max uploads must be a non-negative whole number or empty');
+          setSavingEdit(false);
+          return;
+        }
+        body.uploadMaxFilesTotal = n;
+      }
+
+      if (editClearPasscode) body.uploadPasscode = null;
+      else if (editNewPasscode.trim()) body.uploadPasscode = editNewPasscode.trim();
+
       const res = await fetch(`/api/events/${encodeURIComponent(editingEvent.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -206,7 +248,7 @@ function AdminEventsPageInner() {
       }
 
       setEvents((prev) =>
-        prev.map((ev) => (ev.id === editingEvent.id ? data : ev))
+        prev.map((ev) => (ev.id === editingEvent.id ? (data as Event) : ev))
       );
       setEditingEvent(null);
       toast.success('Event updated.');
@@ -516,7 +558,7 @@ function AdminEventsPageInner() {
           <DialogHeader>
             <DialogTitle>Edit Event</DialogTitle>
             <DialogDescription>
-              Update event name, date, or status.
+              Update event details and guest upload link policy.
             </DialogDescription>
           </DialogHeader>
           {editingEvent && (
@@ -570,6 +612,71 @@ function AdminEventsPageInner() {
                   className="mt-1"
                 />
               </div>
+
+              <div className="rounded-lg border p-3 space-y-3">
+                <p className="text-sm font-medium">Guest upload link</p>
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="editUploadOn" className="text-sm font-normal">
+                    Allow guest uploads
+                  </Label>
+                  <Switch
+                    id="editUploadOn"
+                    checked={editUploadLinksEnabled}
+                    onCheckedChange={setEditUploadLinksEnabled}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="editUploadExpires">Uploads stop after (local time, optional)</Label>
+                  <Input
+                    id="editUploadExpires"
+                    type="datetime-local"
+                    value={editExpiresLocal}
+                    onChange={(e) => setEditExpiresLocal(e.target.value)}
+                    className="mt-1"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="editUploadMax">Max total uploads (optional)</Label>
+                  <Input
+                    id="editUploadMax"
+                    type="number"
+                    min={0}
+                    step={1}
+                    placeholder="No limit"
+                    value={editMaxFiles}
+                    onChange={(e) => setEditMaxFiles(e.target.value)}
+                    className="mt-1"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="editNewPc">New guest passcode (optional)</Label>
+                  <Input
+                    id="editNewPc"
+                    type="password"
+                    autoComplete="new-password"
+                    value={editNewPasscode}
+                    onChange={(e) => {
+                      setEditNewPasscode(e.target.value);
+                      if (e.target.value) setEditClearPasscode(false);
+                    }}
+                    className="mt-1"
+                  />
+                  <div className="flex items-center gap-2 mt-2">
+                    <Checkbox
+                      id="editClearPc"
+                      checked={editClearPasscode}
+                      onCheckedChange={(c) => {
+                        setEditClearPasscode(c === true);
+                        if (c === true) setEditNewPasscode('');
+                      }}
+                    />
+                    <Label htmlFor="editClearPc" className="text-sm font-normal cursor-pointer">
+                      Remove passcode
+                    </Label>
+                  </div>
+                </div>
+              </div>
+
               <div className="flex justify-end gap-2">
                 <Button
                   type="button"

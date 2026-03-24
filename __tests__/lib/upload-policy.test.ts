@@ -103,6 +103,48 @@ describe('evaluateUploadPolicy', () => {
     });
     expect(r).toEqual({ ok: true });
   });
+
+  it('returns passcode_invalid when hash missing but passcode required and plain sent', async () => {
+    const r = await evaluateUploadPolicy({
+      ...base,
+      uploadPasscodeRequired: true,
+      uploadPasscodeHash: null,
+      passcodePlain: 'anything',
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.code).toBe('upload_passcode_invalid');
+  });
+
+  it('treats max total 0 as no room for new uploads', async () => {
+    const r = await evaluateUploadPolicy({
+      ...base,
+      uploadMaxFilesTotal: 0,
+      currentUploadCount: 0,
+      incomingFileCount: 1,
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.code).toBe('upload_limit_reached');
+  });
+
+  it('allows upload when max is 0 and incoming is 0', async () => {
+    const r = await evaluateUploadPolicy({
+      ...base,
+      uploadMaxFilesTotal: 0,
+      currentUploadCount: 0,
+      incomingFileCount: 0,
+    });
+    expect(r).toEqual({ ok: true });
+  });
+
+  it('returns upload_expired for invalid expiry timestamp string', async () => {
+    const r = await evaluateUploadPolicy({
+      ...base,
+      uploadExpiresAt: 'not-a-date',
+      now: new Date('2025-01-01T00:00:00.000Z'),
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.code).toBe('upload_expired');
+  });
 });
 
 describe('httpStatusForUploadPolicy', () => {

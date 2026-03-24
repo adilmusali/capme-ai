@@ -1,15 +1,7 @@
 import bcrypt from 'bcryptjs';
+import type { UploadPolicyErrorCode } from '@/lib/upload-policy-codes';
 
-/** Machine-readable codes for guest upload policy (API + UI). */
-export const UPLOAD_POLICY_ERROR_CODES = [
-  'upload_disabled',
-  'upload_expired',
-  'upload_limit_reached',
-  'upload_passcode_required',
-  'upload_passcode_invalid',
-] as const;
-
-export type UploadPolicyErrorCode = (typeof UPLOAD_POLICY_ERROR_CODES)[number];
+export { UPLOAD_POLICY_ERROR_CODES, type UploadPolicyErrorCode } from '@/lib/upload-policy-codes';
 
 export type UploadPolicyResult =
   | { ok: true }

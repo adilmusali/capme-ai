@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import type { UploadPolicyErrorCode, UploadPolicyResult } from '@/lib/upload-policy';
+import type { UploadPolicyErrorCode } from '@/lib/upload-policy-codes';
+import type { UploadPolicyResult } from '@/lib/upload-policy';
 import { httpStatusForUploadPolicy, isUploadPolicyFailure } from '@/lib/upload-policy';
 
 /** Consistent JSON error response for events API */

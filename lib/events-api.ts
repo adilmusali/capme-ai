@@ -222,21 +222,45 @@ async function fetchEventsByOrganizerIdFromTable(
   return (data ?? []).map(mapRowToEvent);
 }
 
+export type UpdateEventPayload = {
+  name?: string;
+  date?: string;
+  status?: string;
+  budget?: number | null;
+  uploadLinksEnabled?: boolean;
+  uploadExpiresAt?: string | null;
+  uploadMaxFilesTotal?: number | null;
+  /** Set only from API route after hashing; null clears passcode. */
+  uploadPasscodeHash?: string | null;
+};
+
 /**
  * Update an event by id. Only provided fields are updated.
  * Uses the given client for auth; returns updated event or null.
  */
 export async function updateEventInSupabase(
   id: string,
-  payload: { name?: string; date?: string; status?: string; budget?: number | null },
+  payload: UpdateEventPayload,
   client?: SupabaseClient<Database>
 ): Promise<Event | null> {
   const db = client ?? supabase;
-  const updates: { name?: string; date?: string; status?: string; budget?: number | null } = {};
+  const updates: Record<string, unknown> = {};
   if (payload.name !== undefined) updates.name = payload.name.trim();
   if (payload.date !== undefined) updates.date = payload.date;
   if (payload.status !== undefined) updates.status = payload.status;
   if (payload.budget !== undefined) updates.budget = payload.budget;
+  if (payload.uploadLinksEnabled !== undefined) {
+    updates.upload_links_enabled = payload.uploadLinksEnabled;
+  }
+  if (payload.uploadExpiresAt !== undefined) {
+    updates.upload_expires_at = payload.uploadExpiresAt;
+  }
+  if (payload.uploadMaxFilesTotal !== undefined) {
+    updates.upload_max_files_total = payload.uploadMaxFilesTotal;
+  }
+  if (payload.uploadPasscodeHash !== undefined) {
+    updates.upload_passcode_hash = payload.uploadPasscodeHash;
+  }
 
   if (Object.keys(updates).length === 0) return fetchEventFromSupabase(id);
 

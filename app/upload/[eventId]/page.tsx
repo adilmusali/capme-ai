@@ -8,21 +8,30 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
-import { 
-  Camera, 
-  Upload, 
-  CheckCircle, 
+import {
+  Camera,
+  Upload,
+  CheckCircle,
   AlertCircle,
   X,
   Play,
   Image as ImageIcon,
   Home,
-  Link2
+  Link2,
+  Lock,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Link from 'next/link';
 import type { Event } from '@/lib/types';
 import { GuestHeader } from '@/components/guest-header';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  getGuestUploadBlockedReason,
+  guestUploadBlockedDescription,
+  guestUploadBlockedTitle,
+  parseGuestUploadApiError,
+} from '@/lib/guest-upload-policy-ui';
+import type { UploadPolicyErrorCode } from '@/lib/upload-policy-codes';
 
 interface UploadedFile {
   id: string;
@@ -45,6 +54,11 @@ export default function EventUploadPage() {
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDragActive, setIsDragActive] = useState(false);
+  const [passcode, setPasscode] = useState('');
+  const [policyApiError, setPolicyApiError] = useState<{
+    code: UploadPolicyErrorCode;
+    message: string;
+  } | null>(null);
 
   // Track QR scan (fire-and-forget, dedup per session per event)
   useEffect(() => {
@@ -81,6 +95,8 @@ export default function EventUploadPage() {
         if (!cancelled) {
           setEvent(data);
           setEventError(null);
+          setPasscode('');
+          setPolicyApiError(null);
         }
       } catch (err) {
         if (!cancelled) {
@@ -166,7 +182,17 @@ export default function EventUploadPage() {
       return;
     }
 
+    if (event?.uploadPasscodeRequired && !passcode.trim()) {
+      toast.error('Please enter the event passcode');
+      setPolicyApiError({
+        code: 'upload_passcode_required',
+        message: guestUploadBlockedDescription('upload_passcode_required'),
+      });
+      return;
+    }
+
     setIsSubmitting(true);
+    setPolicyApiError(null);
     setUploadedFiles(prev =>
       prev.map(f => ({ ...f, status: 'uploading' as const, progress: 0 }))
     );
@@ -178,6 +204,7 @@ export default function EventUploadPage() {
       }
       if (uploaderName.trim()) formData.set('uploaderName', uploaderName.trim());
       if (uploaderEmail.trim()) formData.set('uploaderEmail', uploaderEmail.trim());
+      if (passcode.trim()) formData.set('passcode', passcode.trim());
 
       const res = await fetch(`/api/events/${encodeURIComponent(eventId)}/uploads`, {
         method: 'POST',
@@ -186,8 +213,17 @@ export default function EventUploadPage() {
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        const message = typeof data?.error === 'string' ? data.error : 'Upload failed. Please try again.';
-        toast.error(message);
+        const parsed = parseGuestUploadApiError(data);
+        if (parsed) {
+          setPolicyApiError({ code: parsed.code, message: parsed.message });
+          toast.error(parsed.message);
+        } else {
+          const message =
+            typeof (data as { error?: string })?.error === 'string'
+              ? (data as { error: string }).error
+              : 'Upload failed. Please try again.';
+          toast.error(message);
+        }
         setUploadedFiles(prev => prev.map(f => ({ ...f, status: 'error' as const })));
         return;
       }
@@ -274,6 +310,44 @@ export default function EventUploadPage() {
     );
   }
 
+  const uploadBlocked = getGuestUploadBlockedReason(event);
+  if (uploadBlocked) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 flex items-center justify-center px-4">
+        <Card className="max-w-md w-full">
+          <CardHeader>
+            <div className="flex items-center gap-2 text-amber-600 dark:text-amber-500">
+              <Lock className="w-6 h-6 flex-shrink-0" />
+              <CardTitle>{guestUploadBlockedTitle(uploadBlocked)}</CardTitle>
+            </div>
+            <CardDescription className="text-base text-foreground/80">
+              {guestUploadBlockedDescription(uploadBlocked)}
+            </CardDescription>
+            {event.name && (
+              <p className="text-sm text-muted-foreground pt-1">
+                Event: <span className="font-medium text-foreground">{event.name}</span>
+              </p>
+            )}
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <Link href="/upload-event-photos" className="block">
+              <Button className="w-full" variant="outline">
+                <Link2 className="w-4 h-4 mr-2" />
+                Try another event
+              </Button>
+            </Link>
+            <Link href="/" className="block">
+              <Button className="w-full" variant="ghost">
+                <Home className="w-4 h-4 mr-2" />
+                Back to homepage
+              </Button>
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
       <GuestHeader
@@ -307,6 +381,16 @@ export default function EventUploadPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
+              {policyApiError && (
+                <Alert variant="destructive">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertTitle>{guestUploadBlockedTitle(policyApiError.code)}</AlertTitle>
+                  <AlertDescription>
+                    {guestUploadBlockedDescription(policyApiError.code, policyApiError.message)}
+                  </AlertDescription>
+                </Alert>
+              )}
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <Label htmlFor="name">Your Name (Optional)</Label>
@@ -328,6 +412,27 @@ export default function EventUploadPage() {
                   />
                 </div>
               </div>
+
+              {event.uploadPasscodeRequired && (
+                <div>
+                  <Label htmlFor="upload-passcode">Event passcode</Label>
+                  <Input
+                    id="upload-passcode"
+                    type="password"
+                    autoComplete="off"
+                    value={passcode}
+                    onChange={(e) => {
+                      setPasscode(e.target.value);
+                      setPolicyApiError(null);
+                    }}
+                    placeholder="Enter the code from your organizer"
+                    className="mt-1"
+                  />
+                  <p className="text-xs text-muted-foreground mt-1">
+                    This event requires a passcode to upload photos.
+                  </p>
+                </div>
+              )}
 
               <div
                 onDragOver={handleDragOver}

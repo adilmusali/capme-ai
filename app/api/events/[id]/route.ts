@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import bcrypt from 'bcryptjs';
 import { fetchEventFromSupabase, updateEventInSupabase } from '@/lib/events-api';
 import { updateEventBodySchema } from '@/lib/events-api-schema';
 import { createServerSupabaseClient, createServiceRoleClient } from '@/lib/supabase/server';
@@ -35,8 +36,8 @@ export async function GET(
 
 /**
  * Update an event by id. Requires authenticated user (RLS: authenticated can update).
- * Body: { name?: string, date?: string, status?: 'active' | 'completed' | 'draft' }
- * At least one field required.
+ * Body may include guest upload policy: uploadLinksEnabled, uploadExpiresAt (ISO or null),
+ * uploadMaxFilesTotal (int | null), uploadPasscode (plaintext → hashed; null/"" clears).
  */
 export async function PATCH(
   request: NextRequest,
@@ -77,7 +78,23 @@ export async function PATCH(
     }
 
     const db = isAdmin ? createServiceRoleClient() : supabase;
-    const event = await updateEventInSupabase(id, parsed.data, db);
+
+    const { uploadPasscode, ...rest } = parsed.data;
+    let uploadPasscodeHash: string | null | undefined = undefined;
+    if (uploadPasscode !== undefined) {
+      const t = typeof uploadPasscode === 'string' ? uploadPasscode.trim() : '';
+      if (uploadPasscode === null || t === '') {
+        uploadPasscodeHash = null;
+      } else {
+        uploadPasscodeHash = await bcrypt.hash(t, 10);
+      }
+    }
+
+    const event = await updateEventInSupabase(
+      id,
+      { ...rest, ...(uploadPasscodeHash !== undefined ? { uploadPasscodeHash } : {}) },
+      db
+    );
     if (!event) {
       return jsonError('Failed to update event', 500);
     }

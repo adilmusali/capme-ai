@@ -22,9 +22,22 @@ export const updateEventBodySchema = z.object({
     (v) => (v === '' ? null : (v === null || v === undefined ? v : Number(v))),
     z.union([z.number().min(0), z.null()]).optional()
   ),
+  uploadLinksEnabled: z.boolean().optional(),
+  uploadExpiresAt: z.union([z.string(), z.null()]).optional(),
+  uploadMaxFilesTotal: z.preprocess(
+    (v) =>
+      v === '' || v === undefined
+        ? undefined
+        : v === null
+          ? null
+          : Number(v),
+    z.union([z.number().int().min(0), z.null()]).optional()
+  ),
+  /** Plaintext; server hashes. `null` or `""` clears stored passcode. Omit to leave unchanged. */
+  uploadPasscode: z.union([z.string().max(128), z.null()]).optional(),
 }).refine(
   (data) => Object.keys(data).length > 0,
-  { message: 'At least one of name, date, status, or budget is required' }
+  { message: 'At least one field is required' }
 );
 
 export type CreateEventBody = z.infer<typeof createEventBodySchema>;
