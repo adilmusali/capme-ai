@@ -11,7 +11,12 @@ export async function createServerSupabaseClient() {
   const cookieStore = await cookies();
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
-  return createServerClient<Database>(url || 'https://your-project.supabase.co', key || 'your-anon-key', {
+  if (!url || !key) {
+    throw new Error(
+      'Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY. Set them in your environment.'
+    );
+  }
+  return createServerClient<Database>(url, key, {
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -37,8 +42,10 @@ export async function createServerSupabaseClient() {
 export function createServiceRoleClient(): ReturnType<typeof createClient<Database>> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
-  if (process.env.NODE_ENV === 'development' && !key) {
-    console.warn('Supabase: SUPABASE_SERVICE_ROLE_KEY is required for server-side uploads.');
+  if (!url || !key) {
+    throw new Error(
+      'Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY. Set them in your environment.'
+    );
   }
-  return createClient<Database>(url || 'https://your-project.supabase.co', key || 'service-role-key');
+  return createClient<Database>(url, key);
 }

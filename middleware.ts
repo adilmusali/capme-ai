@@ -91,10 +91,34 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
-  // Protected: /account/* (any authenticated user)
+  // /account/suspended — authenticated users only; active users are sent to subscriptions
+  if (path.startsWith('/account/suspended')) {
+    if (!user) {
+      return NextResponse.redirect(new URL('/login', request.url));
+    }
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('status')
+      .eq('id', user.id)
+      .single();
+    if (profile?.status === 'active') {
+      return NextResponse.redirect(new URL('/account/subscriptions', request.url));
+    }
+    return response;
+  }
+
+  // Protected: /account/* (active profiles only, except /account/suspended above)
   if (path.startsWith('/account/')) {
     if (!user) {
       return NextResponse.redirect(new URL('/login', request.url));
+    }
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('status')
+      .eq('id', user.id)
+      .single();
+    if (profile?.status !== 'active') {
+      return NextResponse.redirect(new URL('/account/suspended', request.url));
     }
     return response;
   }

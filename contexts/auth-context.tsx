@@ -76,30 +76,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const supabase = createClient();
 
-    function handleAuthChange() {
-      supabase.auth.getSession().then(async ({ data: { session } }) => {
-        setUser(session?.user ?? null);
-        if (session?.user?.id) {
-          const p = await fetchProfile(session.user.id);
+    /** Prefer getUser() over getSession() so the JWT is validated with Supabase Auth. */
+    async function syncAuthFromServer() {
+      try {
+        const {
+          data: { user: validatedUser },
+        } = await supabase.auth.getUser();
+        setUser(validatedUser ? (validatedUser as unknown as User) : null);
+        if (validatedUser?.id) {
+          const p = await fetchProfile(validatedUser.id);
           setProfile(p);
         } else {
           setProfile(null);
         }
+      } finally {
         setLoading(false);
-      });
+      }
     }
 
-    handleAuthChange();
+    void syncAuthFromServer();
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
-      if (session?.user?.id) {
-        fetchProfile(session.user.id).then(setProfile);
-      } else {
+      if (!session?.user) {
+        setUser(null);
         setProfile(null);
+        return;
       }
+      void (async () => {
+        const {
+          data: { user: validatedUser },
+        } = await supabase.auth.getUser();
+        setUser(validatedUser ? (validatedUser as unknown as User) : null);
+        if (validatedUser?.id) {
+          const p = await fetchProfile(validatedUser.id);
+          setProfile(p);
+        } else {
+          setProfile(null);
+        }
+      })();
     });
 
     return () => subscription.unsubscribe();

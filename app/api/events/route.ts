@@ -32,6 +32,24 @@ export async function POST(request: NextRequest) {
       return jsonError('Unauthorized', 401);
     }
 
+    const { data: profileRow, error: profileError } = await supabase
+      .from('profiles')
+      .select('role, status')
+      .eq('id', user.id)
+      .single();
+
+    if (profileError || !profileRow) {
+      return jsonError('Profile not found', 403);
+    }
+
+    const profile = profileRow as { role: string; status: string };
+    const { role, status } = profile;
+    const canCreateEvents =
+      (role === 'organizer' || role === 'admin') && status === 'active';
+    if (!canCreateEvents) {
+      return jsonError('Only active organizers and admins can create events', 403);
+    }
+
     const raw = await request.json().catch(() => ({}));
     const parsed = createEventBodySchema.safeParse(raw);
     if (!parsed.success) {
