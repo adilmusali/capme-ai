@@ -3,15 +3,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
 
-function getEnvVars() {
-  if (typeof window === 'undefined') {
-    return { supabaseUrl, supabaseKey };
-  }
-  return { supabaseUrl, supabaseKey };
-}
-
 export function createSupabaseClient(): SupabaseClient<Database> {
-  const { supabaseUrl, supabaseKey } = getEnvVars();
   if (process.env.NODE_ENV === 'development' && (!supabaseUrl || !supabaseKey)) {
     console.warn(
       'Supabase: Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local'
@@ -23,8 +15,21 @@ export function createSupabaseClient(): SupabaseClient<Database> {
   );
 }
 
-/** Default Supabase client instance (typed with Database). */
+/** Default Supabase client instance typed with the public database schema. */
 export const supabase = createSupabaseClient();
+
+export type PublicEventRpcRow = {
+  id: string;
+  name: string;
+  date: string;
+  status: string;
+  qr_code_url: string;
+  uploads_count: number;
+  upload_expires_at: string | null;
+  upload_max_files_total: number | null;
+  upload_links_enabled: boolean;
+  upload_passcode_required: boolean;
+};
 
 export type Database = {
   public: {
@@ -63,6 +68,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
         };
+        Relationships: [];
       };
       events: {
         Row: {
@@ -75,8 +81,8 @@ export type Database = {
           budget: number | null;
           upload_expires_at: string | null;
           upload_max_files_total: number | null;
-          upload_passcode_hash: string | null;
           upload_links_enabled: boolean;
+          upload_passcode_required: boolean;
           created_at: string;
           updated_at: string;
         };
@@ -90,8 +96,8 @@ export type Database = {
           budget?: number | null;
           upload_expires_at?: string | null;
           upload_max_files_total?: number | null;
-          upload_passcode_hash?: string | null;
           upload_links_enabled?: boolean;
+          upload_passcode_required?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -105,32 +111,38 @@ export type Database = {
           budget?: number | null;
           upload_expires_at?: string | null;
           upload_max_files_total?: number | null;
-          upload_passcode_hash?: string | null;
           upload_links_enabled?: boolean;
+          upload_passcode_required?: boolean;
           created_at?: string;
           updated_at?: string;
         };
+        Relationships: [];
       };
-      events_with_aggregates: {
+      event_upload_secrets: {
         Row: {
-          id: string;
-          name: string;
-          date: string;
-          status: string;
-          qr_code_url: string;
-          organizer_id: string | null;
-          uploads_count: number;
-          claims_count: number;
-          revenue: number;
-          qr_scans_count: number;
-          budget: number | null;
-          upload_expires_at: string | null;
-          upload_max_files_total: number | null;
-          upload_links_enabled: boolean;
-          upload_passcode_required: boolean;
+          event_id: string;
+          passcode_hash: string;
+          updated_at: string;
         };
-        Insert: Record<string, never>;
-        Update: Record<string, never>;
+        Insert: {
+          event_id: string;
+          passcode_hash: string;
+          updated_at?: string;
+        };
+        Update: {
+          event_id?: string;
+          passcode_hash?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'event_upload_secrets_event_id_fkey';
+            columns: ['event_id'];
+            isOneToOne: true;
+            referencedRelation: 'events';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       uploads: {
         Row: {
@@ -163,6 +175,41 @@ export type Database = {
           uploader_email?: string | null;
           created_at?: string;
         };
+        Relationships: [
+          {
+            foreignKeyName: 'uploads_event_id_fkey';
+            columns: ['event_id'];
+            isOneToOne: false;
+            referencedRelation: 'events';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      qr_scan_events: {
+        Row: {
+          id: string;
+          event_id: string;
+          scanned_at: string;
+        };
+        Insert: {
+          id?: string;
+          event_id: string;
+          scanned_at?: string;
+        };
+        Update: {
+          id?: string;
+          event_id?: string;
+          scanned_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'qr_scan_events_event_id_fkey';
+            columns: ['event_id'];
+            isOneToOne: false;
+            referencedRelation: 'events';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       faces: {
         Row: {
@@ -186,6 +233,7 @@ export type Database = {
           media_id?: string;
           created_at?: string;
         };
+        Relationships: [];
       };
       claims: {
         Row: {
@@ -218,6 +266,15 @@ export type Database = {
           user_email?: string | null;
           created_at?: string;
         };
+        Relationships: [
+          {
+            foreignKeyName: 'claims_event_id_fkey';
+            columns: ['event_id'];
+            isOneToOne: false;
+            referencedRelation: 'events';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       payments: {
         Row: {
@@ -246,8 +303,8 @@ export type Database = {
           stripe_charge_id?: string | null;
           stripe_subscription_id?: string | null;
           stripe_customer_id?: string | null;
-          status?: string;
-          payment_type?: string;
+          status?: Database['public']['Enums']['payment_status'];
+          payment_type?: Database['public']['Enums']['payment_type'];
           currency?: string;
           user_email?: string | null;
           created_at?: string;
@@ -262,12 +319,28 @@ export type Database = {
           stripe_charge_id?: string | null;
           stripe_subscription_id?: string | null;
           stripe_customer_id?: string | null;
-          status?: string;
-          payment_type?: string;
+          status?: Database['public']['Enums']['payment_status'];
+          payment_type?: Database['public']['Enums']['payment_type'];
           currency?: string;
           user_email?: string | null;
           created_at?: string;
         };
+        Relationships: [
+          {
+            foreignKeyName: 'payments_claim_id_fkey';
+            columns: ['claim_id'];
+            isOneToOne: false;
+            referencedRelation: 'claims';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'payments_event_id_fkey';
+            columns: ['event_id'];
+            isOneToOne: false;
+            referencedRelation: 'events';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       subscriptions: {
         Row: {
@@ -309,12 +382,14 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
         };
+        Relationships: [];
       };
       wallets: {
         Row: {
           id: string;
           user_id: string;
           currency: string;
+          wallet_kind: 'user' | 'organizer';
           current_balance: number;
           created_at: string;
           updated_at: string;
@@ -323,6 +398,7 @@ export type Database = {
           id?: string;
           user_id: string;
           currency: string;
+          wallet_kind?: 'user' | 'organizer';
           current_balance?: number;
           created_at?: string;
           updated_at?: string;
@@ -331,10 +407,12 @@ export type Database = {
           id?: string;
           user_id?: string;
           currency?: string;
+          wallet_kind?: 'user' | 'organizer';
           current_balance?: number;
           created_at?: string;
           updated_at?: string;
         };
+        Relationships: [];
       };
       wallet_transactions: {
         Row: {
@@ -348,6 +426,7 @@ export type Database = {
           external_payment_id: string | null;
           order_id: string | null;
           event_id: string | null;
+          idempotency_key: string;
           note: string | null;
           created_at: string;
         };
@@ -362,6 +441,7 @@ export type Database = {
           external_payment_id?: string | null;
           order_id?: string | null;
           event_id?: string | null;
+          idempotency_key: string;
           note?: string | null;
           created_at?: string;
         };
@@ -376,10 +456,75 @@ export type Database = {
           external_payment_id?: string | null;
           order_id?: string | null;
           event_id?: string | null;
+          idempotency_key?: string;
           note?: string | null;
           created_at?: string;
         };
+        Relationships: [
+          {
+            foreignKeyName: 'wallet_transactions_wallet_id_fkey';
+            columns: ['wallet_id'];
+            isOneToOne: false;
+            referencedRelation: 'wallets';
+            referencedColumns: ['id'];
+          },
+        ];
       };
+    };
+    Views: {
+      events_with_aggregates: {
+        Row: {
+          id: string;
+          name: string;
+          date: string;
+          status: string;
+          qr_code_url: string;
+          organizer_id: string | null;
+          uploads_count: number;
+          claims_count: number;
+          revenue: number;
+          qr_scans_count: number;
+          budget: number | null;
+          upload_expires_at: string | null;
+          upload_max_files_total: number | null;
+          upload_links_enabled: boolean;
+          upload_passcode_required: boolean;
+        };
+        Relationships: [];
+      };
+    };
+    Functions: {
+      is_admin_user: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
+      get_public_events: {
+        Args: {
+          p_limit?: number;
+          p_offset?: number;
+        };
+        Returns: PublicEventRpcRow[];
+      };
+      get_public_event: {
+        Args: {
+          p_event_id: string;
+        };
+        Returns: PublicEventRpcRow[];
+      };
+    };
+    Enums: {
+      payment_status:
+        | 'pending'
+        | 'requires_payment_method'
+        | 'processing'
+        | 'succeeded'
+        | 'canceled'
+        | 'failed'
+        | 'refunded';
+      payment_type: 'one_time' | 'subscription';
+    };
+    CompositeTypes: {
+      [_ in never]: never;
     };
   };
 };
