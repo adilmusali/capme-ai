@@ -1,5 +1,28 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import type { Database } from '@/lib/supabase';
+
+function matchesRoute(path: string, prefix: string): boolean {
+  return path === prefix || path.startsWith(`${prefix}/`);
+}
+
+function isPublicPath(path: string): boolean {
+  return (
+    path === '/' ||
+    matchesRoute(path, '/login') ||
+    matchesRoute(path, '/signup') ||
+    matchesRoute(path, '/find-photos') ||
+    matchesRoute(path, '/upload') ||
+    matchesRoute(path, '/upload-event-photos') ||
+    matchesRoute(path, '/terms') ||
+    matchesRoute(path, '/privacy') ||
+    matchesRoute(path, '/cookies') ||
+    matchesRoute(path, '/opportunities') ||
+    matchesRoute(path, '/payment') ||
+    path.startsWith('/_next') ||
+    path.startsWith('/favicon')
+  );
+}
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -9,137 +32,107 @@ export async function middleware(request: NextRequest) {
 
   const path = request.nextUrl.pathname;
 
-  // API routes are public; avoid auth work here.
-  if (path.startsWith('/api')) {
+  // API routes handle their own authentication and authorization
+  if (matchesRoute(path, '/api')) {
     return response;
   }
 
-  const supabase = createServerClient(url, key, {
+  const supabase = createServerClient<Database>(url, key, {
     cookies: {
       getAll() {
         return request.cookies.getAll();
       },
       setAll(cookiesToSet) {
-        cookiesToSet.forEach(({ name, value, options }) =>
-          response.cookies.set(name, value, options)
-        );
+        // Update both the incoming request (for Server Components) and outgoing response (for the browser)
+        cookiesToSet.forEach(({ name, value }) => {
+          request.cookies.set(name, value);
+        });
+        response = NextResponse.next({ request });
+        cookiesToSet.forEach(({ name, value, options }) => {
+          response.cookies.set(name, value, options);
+        });
       },
     },
   });
 
+  /** Copies any refreshed session cookies onto a redirect response. */
+  const redirectWithCookies = (targetPath: string): NextResponse => {
+    const redirectResponse = NextResponse.redirect(new URL(targetPath, request.url));
+    response.cookies.getAll().forEach((cookie) => {
+      redirectResponse.cookies.set(cookie);
+    });
+    return redirectResponse;
+  };
+
+  // Refresh the auth session on page navigations
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // Public routes: no auth required
-  if (
-    path === '/' ||
-    path === '/login' ||
-    path.startsWith('/signup') ||
-    path.startsWith('/find-photos') ||
-    path.startsWith('/upload') ||
-    path.startsWith('/terms') ||
-    path.startsWith('/privacy') ||
-    path.startsWith('/cookies') ||
-    path.startsWith('/opportunities') ||
-    path.startsWith('/payment') ||
-    path.startsWith('/_next') ||
-    path.startsWith('/favicon')
-  ) {
+  if (isPublicPath(path)) {
     return response;
   }
 
-  // /admin: redirect to login if not auth, else to dashboard (handled by client)
-  if (path === '/admin') {
-    if (!user) {
-      return NextResponse.redirect(new URL('/login', request.url));
-    }
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role, status')
-      .eq('id', user.id)
-      .single();
-    const role = profile?.role;
-    const status = profile?.status;
-    if (role === 'admin' && status === 'active') {
-      return NextResponse.redirect(new URL('/admin/dashboard', request.url));
-    }
-    if (role === 'organizer' && status === 'active') {
-      return NextResponse.redirect(new URL('/organizer/dashboard', request.url));
-    }
-    return NextResponse.redirect(new URL('/login', request.url));
+  const isAdminArea = matchesRoute(path, '/admin');
+  const isAccountArea = matchesRoute(path, '/account');
+  const isOrganizerArea = matchesRoute(path, '/organizer');
+
+  if (!isAdminArea && !isAccountArea && !isOrganizerArea) {
+    return response;
   }
 
-  // Protected: /admin/* (except /admin itself, handled above)
-  if (path.startsWith('/admin/')) {
-    if (!user) {
-      return NextResponse.redirect(new URL('/login', request.url));
-    }
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role, status')
-      .eq('id', user.id)
-      .single();
-    const role = profile?.role;
-    const status = profile?.status;
-    if (role !== 'admin' || status !== 'active') {
-      if (role === 'organizer') {
-        return NextResponse.redirect(new URL('/organizer/dashboard', request.url));
-      }
-      return NextResponse.redirect(new URL('/', request.url));
+  if (!user) {
+    return redirectWithCookies('/login');
+  }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role, status')
+    .eq('id', user.id)
+    .single();
+
+  const role = profile?.role;
+  const status = profile?.status;
+
+  // Suspended page: active users go back to subscriptions; non-active users can view it
+  if (matchesRoute(path, '/account/suspended')) {
+    if (status === 'active') {
+      return redirectWithCookies('/account/subscriptions');
     }
     return response;
   }
 
-  // /account/suspended — authenticated users only; active users are sent to subscriptions
-  if (path.startsWith('/account/suspended')) {
-    if (!user) {
-      return NextResponse.redirect(new URL('/login', request.url));
+  // Send any inactive or suspended user (including admins and organizers) to the suspended page
+  if (status !== 'active') {
+    return redirectWithCookies('/account/suspended');
+  }
+
+  if (isAccountArea) {
+    return response;
+  }
+
+  if (isAdminArea) {
+    if (path === '/admin' || path === '/admin/') {
+      if (role === 'admin') return redirectWithCookies('/admin/dashboard');
+      if (role === 'organizer') return redirectWithCookies('/organizer/dashboard');
+      return redirectWithCookies('/');
     }
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('status')
-      .eq('id', user.id)
-      .single();
-    if (profile?.status === 'active') {
-      return NextResponse.redirect(new URL('/account/subscriptions', request.url));
+    if (role !== 'admin') {
+      if (role === 'organizer') return redirectWithCookies('/organizer/dashboard');
+      return redirectWithCookies('/');
     }
     return response;
   }
 
-  // Protected: /account/* (active profiles only, except /account/suspended above)
-  if (path.startsWith('/account/')) {
-    if (!user) {
-      return NextResponse.redirect(new URL('/login', request.url));
+  if (isOrganizerArea) {
+    if (path === '/organizer' || path === '/organizer/') {
+      if (role === 'organizer') return redirectWithCookies('/organizer/dashboard');
+      if (role === 'admin') return redirectWithCookies('/admin/dashboard');
+      return redirectWithCookies('/');
     }
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('status')
-      .eq('id', user.id)
-      .single();
-    if (profile?.status !== 'active') {
-      return NextResponse.redirect(new URL('/account/suspended', request.url));
-    }
-    return response;
-  }
-
-  // Protected: /organizer/*
-  if (path.startsWith('/organizer/')) {
-    if (!user) {
-      return NextResponse.redirect(new URL('/login', request.url));
-    }
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role, status')
-      .eq('id', user.id)
-      .single();
-    const role = profile?.role;
-    const status = profile?.status;
-    if (role !== 'organizer' || status !== 'active') {
-      if (role === 'admin') {
-        return NextResponse.redirect(new URL('/admin/dashboard', request.url));
-      }
-      return NextResponse.redirect(new URL('/', request.url));
+    if (role !== 'organizer') {
+      if (role === 'admin') return redirectWithCookies('/admin/dashboard');
+      return redirectWithCookies('/');
     }
     return response;
   }
