@@ -1,28 +1,27 @@
 import { NextResponse } from 'next/server';
 import { fetchLatestSubscriptionByUserId } from '@/lib/subscriptions-api';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { requireActiveUser } from '@/lib/api-auth';
 import { jsonError } from '@/lib/api-response';
 
 /**
- * Get the current user's subscription (most recent, any status). Auth required.
+ * Returns the logged-in active user's most recent subscription record.
  */
 export async function GET() {
   try {
-    const supabase = await createServerSupabaseClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      return jsonError('Unauthorized', 401);
+    const auth = await requireActiveUser();
+    if ('response' in auth) {
+      return auth.response;
     }
 
-    const subscription = await fetchLatestSubscriptionByUserId(user.id, supabase);
+    const subscription = await fetchLatestSubscriptionByUserId(
+      auth.ctx.user.id,
+      auth.ctx.supabase
+    );
     return NextResponse.json(subscription ?? null);
   } catch (err) {
     if (process.env.NODE_ENV === 'development') {
       console.error('GET /api/subscriptions error:', err);
     }
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to fetch subscription' },
-      { status: 500 }
-    );
+    return jsonError('Failed to fetch subscription', 500);
   }
 }

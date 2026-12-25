@@ -1,24 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getStripe } from '@/lib/stripe';
+import { getAppBaseUrl, getStripe } from '@/lib/stripe';
 import { getOrCreateStripeCustomer } from '@/lib/stripe-customer';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { requireActiveUser } from '@/lib/api-auth';
 import { jsonError } from '@/lib/api-response';
 
 /**
- * Create a Stripe Billing Portal session. Auth required.
- * Returns { url } to redirect to the portal (manage subscription, payment methods, invoices).
+ * Creates a Stripe Billing Portal session for the logged-in active user.
  */
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createServerSupabaseClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      return jsonError('Unauthorized', 401);
+    const auth = await requireActiveUser();
+    if ('response' in auth) {
+      return auth.response;
     }
 
     const stripe = getStripe();
-    const customerId = await getOrCreateStripeCustomer(user.id, user.email ?? null, stripe);
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? request.nextUrl.origin;
+    const customerId = await getOrCreateStripeCustomer(
+      auth.ctx.user.id,
+      auth.ctx.user.email ?? null,
+      stripe
+    );
+    const baseUrl = getAppBaseUrl(request);
 
     const session = await stripe.billingPortal.sessions.create({
       customer: customerId,
@@ -30,9 +32,6 @@ export async function POST(request: NextRequest) {
     if (process.env.NODE_ENV === 'development') {
       console.error('POST /api/subscriptions/portal error:', err);
     }
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to open billing portal' },
-      { status: 500 }
-    );
+    return jsonError('Failed to open billing portal', 500);
   }
 }

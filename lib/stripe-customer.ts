@@ -5,9 +5,9 @@ import { createServiceRoleClient } from '@/lib/supabase/server';
 import type { Database } from '@/lib/supabase';
 
 /**
- * Get or create a Stripe Customer for the given profile.
- * Reads profile.stripe_customer_id; if missing, creates a Stripe Customer, saves id to profile, returns it.
- * Uses service role to update profile (stripe_customer_id is server-managed).
+ * Returns the user's Stripe Customer ID, creating one safely if needed.
+ * Uses a Stripe idempotency key and a conditional database update so simultaneous
+ * requests cannot create duplicate Stripe customers or overwrite each other.
  */
 export async function getOrCreateStripeCustomer(
   profileId: string,
@@ -30,20 +30,27 @@ export async function getOrCreateStripeCustomer(
     throw new Error('Profile lookup failed');
   }
 
-  const existingId = (profile as { stripe_customer_id?: string | null } | null)?.stripe_customer_id?.trim();
+  const existingId = profile?.stripe_customer_id?.trim();
   if (existingId) {
     return existingId;
   }
 
-  const customer = await stripeClient.customers.create({
-    email: email ?? undefined,
-    metadata: { supabase_user_id: profileId },
-  });
+  const customer = await stripeClient.customers.create(
+    {
+      email: email ?? undefined,
+      metadata: { supabase_user_id: profileId },
+    },
+    { idempotencyKey: `customer:create:${profileId}` }
+  );
 
-  const { error: updateError } = await supabase
+  // Only write stripe_customer_id if it is still null (prevents concurrent overwrites)
+  const { data: updated, error: updateError } = await supabase
     .from('profiles')
     .update({ stripe_customer_id: customer.id })
-    .eq('id', profileId);
+    .eq('id', profileId)
+    .is('stripe_customer_id', null)
+    .select('stripe_customer_id')
+    .maybeSingle();
 
   if (updateError) {
     if (process.env.NODE_ENV === 'development') {
@@ -52,11 +59,21 @@ export async function getOrCreateStripeCustomer(
     throw new Error('Failed to save Stripe customer id');
   }
 
-  return customer.id;
+  if (updated?.stripe_customer_id) {
+    return updated.stripe_customer_id;
+  }
+
+  // Another concurrent request wrote the ID first; return the saved winner
+  const winnerId = await getStripeCustomerId(profileId, supabase);
+  if (winnerId) {
+    return winnerId;
+  }
+
+  throw new Error('Failed to resolve Stripe customer id');
 }
 
 /**
- * Get Stripe Customer ID for a profile if it exists (no creation).
+ * Returns the stored Stripe Customer ID for a profile without creating a new one.
  */
 export async function getStripeCustomerId(
   profileId: string,
@@ -69,6 +86,6 @@ export async function getStripeCustomerId(
     .eq('id', profileId)
     .single();
 
-  const id = (data as { stripe_customer_id?: string | null } | null)?.stripe_customer_id?.trim();
-  return id ?? null;
+  const id = data?.stripe_customer_id?.trim();
+  return id || null;
 }

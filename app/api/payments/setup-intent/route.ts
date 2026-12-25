@@ -1,25 +1,23 @@
 import { NextResponse } from 'next/server';
 import { getStripe } from '@/lib/stripe';
 import { getOrCreateStripeCustomer } from '@/lib/stripe-customer';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { requireActiveUser } from '@/lib/api-auth';
 import { jsonError } from '@/lib/api-response';
 
 /**
- * Create a SetupIntent for the current user's Stripe Customer. Auth required.
- * Returns { clientSecret } for use with Stripe Elements to save a payment method.
+ * Creates a Stripe SetupIntent so the logged-in active user can save a payment method.
  */
 export async function POST() {
   try {
-    const supabase = await createServerSupabaseClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      return jsonError('Unauthorized', 401);
+    const auth = await requireActiveUser();
+    if ('response' in auth) {
+      return auth.response;
     }
 
     const stripe = getStripe();
     const customerId = await getOrCreateStripeCustomer(
-      user.id,
-      user.email ?? null,
+      auth.ctx.user.id,
+      auth.ctx.user.email ?? null,
       stripe
     );
 
@@ -36,9 +34,6 @@ export async function POST() {
     if (process.env.NODE_ENV === 'development') {
       console.error('POST /api/payments/setup-intent error:', err);
     }
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to create setup intent' },
-      { status: 500 }
-    );
+    return jsonError('Failed to create setup intent', 500);
   }
 }

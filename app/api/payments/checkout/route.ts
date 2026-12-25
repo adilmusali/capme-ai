@@ -1,49 +1,105 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getStripe } from '@/lib/stripe';
+import { z } from 'zod';
+import { getAppBaseUrl, getStripe } from '@/lib/stripe';
 import { getOrCreateStripeCustomer } from '@/lib/stripe-customer';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { fetchPublicEventById } from '@/lib/events-api';
+import { createServerSupabaseClient, createServiceRoleClient } from '@/lib/supabase/server';
+import { enforceRateLimit } from '@/lib/rate-limit';
+import { jsonError } from '@/lib/api-response';
 import { logger } from '@/lib/logger';
 
 const AMOUNT_PRICE = 399; // $3.99 in cents
-const AMOUNT_TAX = 32;    // $0.32 in cents
+const AMOUNT_TAX = 32; // $0.32 in cents
 const TOTAL_CENTS = AMOUNT_PRICE + AMOUNT_TAX;
 
+const checkoutBodySchema = z.object({
+  eventId: z.string().uuid('Invalid eventId'),
+  claimId: z.string().uuid('Invalid claimId').optional(),
+  matchCount: z.number().int().min(1).max(5000).optional(),
+  userEmail: z.string().trim().email('Valid email is required').max(254),
+});
+
+/**
+ * Creates a Stripe Checkout Session for a photo collection purchase.
+ * Looks up the event (and optional claim) on the server so clients cannot spoof names or pricing.
+ */
 export async function POST(request: NextRequest) {
+  const rateLimited = await enforceRateLimit(request, {
+    bucket: 'payments-checkout',
+    limit: 10,
+    windowMs: 60_000,
+  });
+  if (rateLimited) {
+    return rateLimited;
+  }
+
+  let eventIdForLog: string | undefined;
+
   try {
+    const raw = await request.json().catch(() => ({}));
+    const parsed = checkoutBodySchema.safeParse(raw);
+    if (!parsed.success) {
+      const msg = parsed.error.flatten().formErrors[0] ?? 'Invalid checkout request';
+      return jsonError(msg, 400);
+    }
+
+    const { eventId, claimId, matchCount, userEmail } = parsed.data;
+    eventIdForLog = eventId;
+
+    const event = await fetchPublicEventById(eventId);
+    if (!event) {
+      return jsonError('Event not found', 404);
+    }
+
+    let resolvedMatchCount = matchCount ?? 0;
+
+    if (claimId) {
+      const serviceClient = createServiceRoleClient();
+      const { data: claim, error: claimError } = await serviceClient
+        .from('claims')
+        .select('id, event_id, matched_media_ids, payment_status')
+        .eq('id', claimId)
+        .maybeSingle();
+
+      if (claimError || !claim || claim.event_id !== eventId) {
+        return jsonError('Claim not found for this event', 404);
+      }
+      if (claim.payment_status === 'paid') {
+        return jsonError('This claim has already been paid', 409);
+      }
+
+      const dbMatchCount = Array.isArray(claim.matched_media_ids)
+        ? claim.matched_media_ids.length
+        : 0;
+      resolvedMatchCount = Math.max(1, dbMatchCount);
+    } else if (resolvedMatchCount < 1) {
+      return jsonError('Missing or invalid matchCount', 400);
+    }
+
     const stripe = getStripe();
-    const body = await request.json();
-    const { eventId, eventName, matchCount, userEmail } = body as {
-      eventId?: string;
-      eventName?: string;
-      matchCount?: number;
-      userEmail?: string;
-    };
-
-    if (!eventId || !eventName || typeof matchCount !== 'number' || matchCount < 1) {
-      return NextResponse.json(
-        { error: 'Missing or invalid eventId, eventName, or matchCount' },
-        { status: 400 }
-      );
-    }
-
-    const email = typeof userEmail === 'string' && userEmail.trim() ? userEmail.trim() : undefined;
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return NextResponse.json(
-        { error: 'Valid email is required' },
-        { status: 400 }
-      );
-    }
-
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? request.nextUrl.origin;
+    const baseUrl = getAppBaseUrl(request);
 
     let customerId: string | undefined;
     const supabase = await createServerSupabaseClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
     if (user?.id) {
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('status')
+        .eq('id', user.id)
+        .single();
+
+      if (profile && profile.status !== 'active') {
+        return jsonError('Account is not active', 403);
+      }
+
       try {
-        customerId = await getOrCreateStripeCustomer(user.id, user.email ?? email, stripe);
+        customerId = await getOrCreateStripeCustomer(user.id, user.email ?? userEmail, stripe);
       } catch {
-        // Proceed with customer_email if customer creation fails
+        // Fall back to customer_email if customer lookup fails
       }
     }
 
@@ -52,15 +108,14 @@ export async function POST(request: NextRequest) {
       payment_method_types: ['card'],
       ...(customerId
         ? { customer: customerId, customer_update: { address: 'auto' } }
-        : { customer_email: email }
-      ),
+        : { customer_email: userEmail }),
       line_items: [
         {
           price_data: {
             currency: 'usd',
             product_data: {
-              name: `Photo Collection - ${eventName}`,
-              description: `${matchCount} photos and videos from your event`,
+              name: `Photo Collection - ${event.name}`,
+              description: `${resolvedMatchCount} photos and videos from your event`,
               images: [],
             },
             unit_amount: TOTAL_CENTS,
@@ -69,30 +124,29 @@ export async function POST(request: NextRequest) {
         },
       ],
       metadata: {
-        eventId,
-        eventName,
-        matchCount: String(matchCount),
-        userEmail: email,
+        eventId: event.id,
+        eventName: event.name,
+        matchCount: String(resolvedMatchCount),
+        userEmail,
+        ...(claimId ? { claimId } : {}),
       },
       success_url: `${baseUrl}/payment?success=1&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${baseUrl}/payment?canceled=1`,
     });
 
     logger.info('Checkout session created', {
-      eventId,
-      matchCount,
+      eventId: event.id,
+      claimId: claimId ?? null,
+      matchCount: resolvedMatchCount,
       hasCustomer: !!customerId,
       sessionId: session.id,
     });
     return NextResponse.json({ url: session.url });
   } catch (err) {
     logger.error('Checkout creation error', {
-      eventId: body.eventId,
+      eventId: eventIdForLog ?? null,
       error: err instanceof Error ? err.message : String(err),
     });
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to create checkout' },
-      { status: 500 }
-    );
+    return jsonError('Failed to create checkout', 500);
   }
 }

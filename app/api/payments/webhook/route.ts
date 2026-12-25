@@ -2,7 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { getStripeWebhookSecret } from '@/lib/stripe';
 import { createServiceRoleClient } from '@/lib/supabase/server';
+import { isValidUuid } from '@/lib/upload-validation';
 import { logger } from '@/lib/logger';
+
+function unixToIso(seconds: number | null | undefined): string | null {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return null;
+  return new Date(seconds * 1000).toISOString();
+}
 
 export async function POST(request: NextRequest) {
   const body = await request.text();
@@ -33,47 +39,93 @@ export async function POST(request: NextRequest) {
         if (session.mode !== 'payment') break;
 
         const metadata = session.metadata ?? {};
-        const eventId = metadata.eventId ?? null;
-        const eventName = metadata.eventName ?? '';
-        const matchCount = parseInt(metadata.matchCount ?? '0', 10) || 0;
-        const userEmail = metadata.userEmail ?? session.customer_email ?? session.customer_details?.email ?? null;
+        const eventId = isValidUuid(metadata.eventId) ? metadata.eventId : null;
+        const rawClaimId = isValidUuid(metadata.claimId) ? metadata.claimId : null;
+        const userEmail =
+          metadata.userEmail ??
+          session.customer_email ??
+          session.customer_details?.email ??
+          null;
         const amount = session.amount_total ? session.amount_total / 100 : 4.31;
+        const currency = (session.currency ?? 'usd').toLowerCase();
 
         if (!eventId) {
-          console.warn('Webhook checkout.session.completed: missing eventId in metadata');
+          logger.warn('Webhook checkout.session.completed missing valid eventId', {
+            sessionId: session.id,
+          });
           break;
         }
 
-        const paymentIntentId = typeof session.payment_intent === 'string'
-          ? session.payment_intent
-          : (session.payment_intent as Stripe.PaymentIntent)?.id ?? null;
-        const customerId = typeof session.customer === 'string'
-          ? session.customer
-          : (session.customer as Stripe.Customer)?.id ?? null;
+        // Verify optional claimId belongs to this event before linking it
+        let verifiedClaimId: string | null = null;
+        if (rawClaimId) {
+          const { data: claimRow } = await supabase
+            .from('claims')
+            .select('id, event_id')
+            .eq('id', rawClaimId)
+            .maybeSingle();
 
-        const { error } = await supabase.from('payments').insert({
-          claim_id: null,
-          event_id: eventId,
-          amount,
-          stripe_id: session.id,
-          stripe_payment_intent_id: paymentIntentId,
-          stripe_customer_id: customerId,
-          status: 'succeeded',
-          payment_type: 'one_time',
-          currency: 'usd',
-          user_email: userEmail,
-        });
+          if (claimRow && claimRow.event_id === eventId) {
+            verifiedClaimId = claimRow.id;
+          }
+        }
 
-        if (error) {
-          logger.error('Webhook insert payment error', {
-            eventId: metadata.eventId,
+        const paymentIntentId =
+          typeof session.payment_intent === 'string'
+            ? session.payment_intent
+            : (session.payment_intent as Stripe.PaymentIntent | null)?.id ?? null;
+        const customerId =
+          typeof session.customer === 'string'
+            ? session.customer
+            : (session.customer as Stripe.Customer | null)?.id ?? null;
+
+        // Upsert by stripe_id so replayed webhooks never create duplicate payment rows
+        const { error: paymentError } = await supabase.from('payments').upsert(
+          {
+            claim_id: verifiedClaimId,
+            event_id: eventId,
+            amount,
+            stripe_id: session.id,
+            stripe_payment_intent_id: paymentIntentId,
+            stripe_customer_id: customerId,
+            status: 'succeeded',
+            payment_type: 'one_time',
+            currency,
+            user_email: userEmail,
+          },
+          { onConflict: 'stripe_id' }
+        );
+
+        if (paymentError) {
+          logger.error('Webhook upsert payment error', {
+            eventId,
             sessionId: session.id,
-            dbError: error.message,
+            dbError: paymentError.message,
           });
           return NextResponse.json({ error: 'Database error' }, { status: 500 });
         }
+
+        // Mark linked claim as paid once the payment row is persisted
+        if (verifiedClaimId) {
+          const { error: claimUpdateError } = await supabase
+            .from('claims')
+            .update({ payment_status: 'paid' })
+            .eq('id', verifiedClaimId)
+            .eq('event_id', eventId);
+
+          if (claimUpdateError) {
+            logger.error('Webhook update claim paid status error', {
+              claimId: verifiedClaimId,
+              sessionId: session.id,
+              dbError: claimUpdateError.message,
+            });
+            return NextResponse.json({ error: 'Database error' }, { status: 500 });
+          }
+        }
+
         logger.info('Payment recorded from checkout', {
-          eventId: metadata.eventId,
+          eventId,
+          claimId: verifiedClaimId,
           amount,
           sessionId: session.id,
         });
@@ -82,31 +134,79 @@ export async function POST(request: NextRequest) {
 
       case 'charge.refunded': {
         const charge = event.data.object as Stripe.Charge;
-        const paymentIntentId = charge.payment_intent;
-        if (!paymentIntentId || typeof paymentIntentId !== 'string') break;
+        const paymentIntentId =
+          typeof charge.payment_intent === 'string'
+            ? charge.payment_intent
+            : (charge.payment_intent as Stripe.PaymentIntent | null)?.id ?? null;
+        if (!paymentIntentId) break;
 
-        const { error } = await supabase
-          .from('payments')
-          .update({ status: 'refunded' })
-          .eq('stripe_payment_intent_id', paymentIntentId);
+        const isFullRefund = charge.amount > 0 && charge.amount_refunded >= charge.amount;
 
-        if (error) {
-          logger.warn('Webhook update refund status error', {
+        if (!isFullRefund) {
+          const { error: partialError } = await supabase
+            .from('payments')
+            .update({ stripe_charge_id: charge.id })
+            .eq('stripe_payment_intent_id', paymentIntentId);
+
+          if (partialError) {
+            logger.error('Webhook partial refund update error', {
+              paymentIntentId,
+              dbError: partialError.message,
+            });
+            return NextResponse.json({ error: 'Database error' }, { status: 500 });
+          }
+          logger.info('Partial refund recorded on charge', {
             paymentIntentId,
-            dbError: error.message,
+            amountRefunded: charge.amount_refunded,
+            amountTotal: charge.amount,
           });
-        } else {
-          logger.info('Payment marked refunded', { paymentIntentId });
+          break;
         }
+
+        const { data: updatedPayments, error: refundError } = await supabase
+          .from('payments')
+          .update({ status: 'refunded', stripe_charge_id: charge.id })
+          .eq('stripe_payment_intent_id', paymentIntentId)
+          .select('claim_id');
+
+        if (refundError) {
+          logger.error('Webhook update refund status error', {
+            paymentIntentId,
+            dbError: refundError.message,
+          });
+          return NextResponse.json({ error: 'Database error' }, { status: 500 });
+        }
+
+        const claimIds = (updatedPayments ?? [])
+          .map((row) => row.claim_id)
+          .filter((id): id is string => typeof id === 'string' && id.length > 0);
+
+        if (claimIds.length > 0) {
+          const { error: claimRefundError } = await supabase
+            .from('claims')
+            .update({ payment_status: 'refunded' })
+            .in('id', claimIds);
+
+          if (claimRefundError) {
+            logger.error('Webhook update claim refunded status error', {
+              paymentIntentId,
+              dbError: claimRefundError.message,
+            });
+            return NextResponse.json({ error: 'Database error' }, { status: 500 });
+          }
+        }
+
+        logger.info('Payment marked refunded', { paymentIntentId });
         break;
       }
 
       case 'customer.subscription.created':
       case 'customer.subscription.updated': {
         const subscription = event.data.object as Stripe.Subscription;
-        const customerId = typeof subscription.customer === 'string'
-          ? subscription.customer
-          : (subscription.customer as Stripe.Customer)?.id;
+        const customerId =
+          typeof subscription.customer === 'string'
+            ? subscription.customer
+            : (subscription.customer as Stripe.Customer | null)?.id;
         if (!customerId) break;
 
         const { data: profile } = await supabase
@@ -115,38 +215,34 @@ export async function POST(request: NextRequest) {
           .eq('stripe_customer_id', customerId)
           .single();
 
-        const userId = (profile as { id?: string } | null)?.id;
+        const userId = profile?.id;
         if (!userId) {
-          if (process.env.NODE_ENV === 'development') {
-            console.warn('Webhook subscription: no profile for customer', customerId);
-          }
+          logger.warn('Webhook subscription has no matching profile', {
+            subscriptionId: subscription.id,
+          });
           break;
         }
 
-        const priceId = subscription.items?.data?.[0]?.price?.id ?? null;
-        const periodStart = subscription.current_period_start
-          ? new Date(subscription.current_period_start * 1000).toISOString()
-          : null;
-        const periodEnd = subscription.current_period_end
-          ? new Date(subscription.current_period_end * 1000).toISOString()
-          : null;
+        // In Stripe API v20+, billing period dates live on each subscription item
+        const firstItem = subscription.items?.data?.[0];
+        const priceId = firstItem?.price?.id ?? null;
+        const periodStart = unixToIso(firstItem?.current_period_start);
+        const periodEnd = unixToIso(firstItem?.current_period_end);
 
-        const { error } = await supabase
-          .from('subscriptions')
-          .upsert(
-            {
-              user_id: userId,
-              stripe_subscription_id: subscription.id,
-              stripe_price_id: priceId,
-              stripe_customer_id: customerId,
-              status: subscription.status,
-              current_period_start: periodStart,
-              current_period_end: periodEnd,
-              cancel_at_period_end: subscription.cancel_at_period_end ?? false,
-              updated_at: new Date().toISOString(),
-            },
-            { onConflict: 'stripe_subscription_id' }
-          );
+        const { error } = await supabase.from('subscriptions').upsert(
+          {
+            user_id: userId,
+            stripe_subscription_id: subscription.id,
+            stripe_price_id: priceId,
+            stripe_customer_id: customerId,
+            status: subscription.status,
+            current_period_start: periodStart,
+            current_period_end: periodEnd,
+            cancel_at_period_end: subscription.cancel_at_period_end ?? false,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'stripe_subscription_id' }
+        );
 
         if (error) {
           logger.error('Webhook subscription upsert error', {
@@ -171,18 +267,17 @@ export async function POST(request: NextRequest) {
           .eq('stripe_subscription_id', subscription.id);
 
         if (error) {
-          logger.warn('Webhook subscription deleted update error', {
+          logger.error('Webhook subscription deleted update error', {
             subscriptionId: subscription.id,
             dbError: error.message,
           });
-        } else {
-          logger.info('Subscription marked canceled', { subscriptionId: subscription.id });
+          return NextResponse.json({ error: 'Database error' }, { status: 500 });
         }
+        logger.info('Subscription marked canceled', { subscriptionId: subscription.id });
         break;
       }
 
       default:
-        // Unhandled event type - ignore
         break;
     }
   } catch (err) {

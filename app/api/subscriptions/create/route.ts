@@ -1,39 +1,48 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getStripe } from '@/lib/stripe';
+import { getAppBaseUrl, getStripe } from '@/lib/stripe';
 import { getOrCreateStripeCustomer } from '@/lib/stripe-customer';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { fetchSubscriptionByUserId } from '@/lib/subscriptions-api';
+import { requireActiveUser } from '@/lib/api-auth';
 import { jsonError } from '@/lib/api-response';
 
 /**
- * Create a Stripe Checkout Session for subscription. Auth required.
- * Returns { url } to redirect to Stripe Checkout.
+ * Creates a Stripe Checkout Session for a new subscription.
+ * Blocks duplicate subscriptions if the user already has an active, trialing, or past_due plan.
  */
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createServerSupabaseClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      return jsonError('Unauthorized', 401);
+    const auth = await requireActiveUser();
+    if ('response' in auth) {
+      return auth.response;
+    }
+
+    const existing = await fetchSubscriptionByUserId(auth.ctx.user.id, auth.ctx.supabase);
+    if (existing) {
+      return jsonError(
+        'An active subscription already exists. Manage it in the billing portal.',
+        409
+      );
     }
 
     const priceId = process.env.STRIPE_SUBSCRIPTION_PRICE_ID?.trim();
     if (!priceId) {
-      return NextResponse.json(
-        { error: 'Subscriptions not configured. Set STRIPE_SUBSCRIPTION_PRICE_ID.' },
-        { status: 503 }
-      );
+      return jsonError('Subscriptions are not configured', 503);
     }
 
     const stripe = getStripe();
-    const customerId = await getOrCreateStripeCustomer(user.id, user.email ?? null, stripe);
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? request.nextUrl.origin;
+    const customerId = await getOrCreateStripeCustomer(
+      auth.ctx.user.id,
+      auth.ctx.user.email ?? null,
+      stripe
+    );
+    const baseUrl = getAppBaseUrl(request);
 
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
       customer: customerId,
       line_items: [{ price: priceId, quantity: 1 }],
       subscription_data: {
-        metadata: { supabase_user_id: user.id },
+        metadata: { supabase_user_id: auth.ctx.user.id },
       },
       success_url: `${baseUrl}/account/subscriptions?success=1&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${baseUrl}/account/subscriptions?canceled=1`,
@@ -44,9 +53,6 @@ export async function POST(request: NextRequest) {
     if (process.env.NODE_ENV === 'development') {
       console.error('POST /api/subscriptions/create error:', err);
     }
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to create checkout' },
-      { status: 500 }
-    );
+    return jsonError('Failed to create checkout', 500);
   }
 }
