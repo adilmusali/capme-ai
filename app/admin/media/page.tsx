@@ -76,7 +76,7 @@ export default function MediaPage() {
       setEventsLoading(true);
       setEventsError(null);
       try {
-        const res = await fetch('/api/events');
+        const res = await fetch('/api/admin/events');
         if (!res.ok) throw new Error('Failed to load events');
         const data = await res.json();
         if (!cancelled) {

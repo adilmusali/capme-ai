@@ -86,7 +86,7 @@ function AdminEventsPageInner() {
       setLoading(true);
       try {
         const [eventsRes, organizersRes] = await Promise.all([
-          fetch('/api/events'),
+          fetch('/api/admin/events'),
           fetch('/api/admin/organizers'),
         ]);
         if (!eventsRes.ok) throw new Error('Failed to fetch events');

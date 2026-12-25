@@ -16,6 +16,23 @@ export interface Profile {
   updated_at: string;
 }
 
+export interface PublicEvent {
+  id: string;
+  name: string;
+  date: string;
+  status: 'active' | 'completed';
+  uploads: number;
+  qrCode: string;
+  /** UTC ISO timestamp after which guest uploads are rejected. */
+  uploadExpiresAt: string | null;
+  /** Maximum total uploads allowed for this event, or null for unlimited. */
+  uploadMaxFilesTotal: number | null;
+  /** False when the organizer has turned off guest uploads for this event. */
+  uploadLinksEnabled: boolean;
+  /** True when guests must enter a passcode to upload (the secret is never sent to clients). */
+  uploadPasscodeRequired: boolean;
+}
+
 export interface Event {
   id: string;
   name: string;
@@ -61,7 +78,7 @@ export interface Claim {
   userEmail: string;
   matchCount: number;
   amount: number;
-  status: 'pending' | 'approved' | 'rejected' | 'paid';
+  status: 'pending' | 'approved' | 'rejected' | 'paid' | 'refunded';
   /** When present, matches DB payment_status for revenue/refund alignment. */
   paymentStatus?: ClaimPaymentStatus;
   createdAt: string;

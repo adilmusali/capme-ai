@@ -1,4 +1,4 @@
-import type { Event } from '@/lib/types';
+import type { PublicEvent } from '@/lib/types';
 
 /** ~48h window for “expires soon” on organizer badges */
 const EXPIRES_SOON_MS = 48 * 60 * 60 * 1000;
@@ -11,7 +11,12 @@ export type GuestUploadLinkStatusKind =
   | 'limit_reached'
   | 'passcode';
 
-export function getGuestUploadLinkStatus(event: Event): {
+export type UploadLinkStatusEventFields = Pick<
+  PublicEvent,
+  'uploads' | 'uploadExpiresAt' | 'uploadMaxFilesTotal' | 'uploadLinksEnabled' | 'uploadPasscodeRequired'
+>;
+
+export function getGuestUploadLinkStatus(event: UploadLinkStatusEventFields): {
   label: string;
   kind: GuestUploadLinkStatusKind;
 } {

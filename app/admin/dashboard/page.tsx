@@ -36,7 +36,7 @@ export default function AdminDashboard() {
     let cancelled = false;
     async function load() {
       try {
-        const res = await fetch('/api/events');
+        const res = await fetch('/api/admin/events');
         if (res.ok) {
           const data = await res.json();
           if (!cancelled) setEvents(Array.isArray(data) ? data : []);

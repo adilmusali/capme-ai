@@ -94,7 +94,7 @@ function AdminPaymentsPageInner() {
     try {
       const [payRes, eventsRes] = await Promise.all([
         fetch('/api/admin/payments'),
-        fetch('/api/events'),
+        fetch('/api/admin/events'),
       ]);
       if (!payRes.ok) throw new Error('Failed to load payments');
       if (!eventsRes.ok) throw new Error('Failed to load events');

@@ -1,53 +1,55 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchEventFromSupabase, fetchGuestUploadPolicyContext } from '@/lib/events-api';
-import {
-  fetchUploadsByEventId,
-  insertUploadInSupabase,
-  type InsertUploadPayload,
-} from '@/lib/uploads-api';
+import { fetchUploadsByEventId, insertUploadInSupabase } from '@/lib/uploads-api';
 import { createServiceRoleClient } from '@/lib/supabase/server';
-import { jsonError, jsonFromUploadPolicyResult } from '@/lib/api-response';
-import { evaluateUploadPolicy } from '@/lib/upload-policy';
+import { requireRole } from '@/lib/api-auth';
+import { enforceRateLimit } from '@/lib/rate-limit';
+import {
+  isValidUuid,
+  validateMediaFileBytes,
+  type AllowedMediaExt,
+  type AllowedMediaMime,
+} from '@/lib/upload-validation';
+import {
+  jsonError,
+  jsonFromUploadPolicyResult,
+  jsonUploadPolicyError,
+} from '@/lib/api-response';
+import { evaluateUploadPolicy, UPLOAD_POLICY_MESSAGES } from '@/lib/upload-policy';
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB
-const ALLOWED_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/gif',
-  'image/webp',
-  'video/mp4',
-  'video/webm',
-];
-
-function isAllowedType(mime: string): boolean {
-  return (
-    ALLOWED_TYPES.includes(mime) ||
-    mime.startsWith('image/') ||
-    mime.startsWith('video/')
-  );
-}
+const MAX_FILES_PER_REQUEST = 25;
 
 /**
- * GET /api/events/[id]/uploads
- * List uploads for an event. Public (no auth). Validates that the event exists.
+ * Lists uploads for a single event.
+ * Restricted to active admins or the active organizer who owns the event (enforced via RLS).
  */
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  if (!id) {
-    return jsonError('Event id required', 400);
+  if (!isValidUuid(id)) {
+    return jsonError('Invalid event id', 400);
   }
 
   try {
-    const event = await fetchEventFromSupabase(id);
+    const auth = await requireRole(['organizer', 'admin']);
+    if ('response' in auth) {
+      return auth.response;
+    }
+
+    const event = await fetchEventFromSupabase(id, auth.ctx.supabase);
     if (!event) {
       return jsonError('Event not found', 404);
     }
 
-    const client = createServiceRoleClient();
-    const uploads = await fetchUploadsByEventId(id, client);
+    const isAdmin = auth.ctx.profile.role === 'admin';
+    if (!isAdmin && event.organizerId !== auth.ctx.user.id) {
+      return jsonError('Forbidden', 403);
+    }
+
+    const uploads = await fetchUploadsByEventId(id, auth.ctx.supabase);
     return NextResponse.json(uploads);
   } catch (error) {
     if (process.env.NODE_ENV === 'development') {
@@ -58,27 +60,40 @@ export async function GET(
 }
 
 /**
- * POST /api/events/[id]/uploads
- * Multipart form: file field(s) (any key, non-empty File parts), optional `uploaderName`, `uploaderEmail`,
- * optional `passcode` or `uploadPasscode` when the event requires one.
- * Public (no auth). Enforces upload policy (enabled, expiry, max files, passcode) before storage.
+ * Accepts guest photo/video uploads for an event.
+ * Enforces rate limits, upload policies (enabled, expiry, max files, passcode),
+ * and real file-header validation before saving to Storage.
  */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: eventId } = await params;
-  if (!eventId) {
-    return jsonError('Event id required', 400);
+  if (!isValidUuid(eventId)) {
+    return jsonError('Invalid event id', 400);
+  }
+
+  const rateLimited = await enforceRateLimit(request, {
+    bucket: 'guest-upload',
+    limit: 30,
+    windowMs: 60_000,
+    keySuffix: eventId,
+  });
+  if (rateLimited) {
+    return rateLimited;
   }
 
   try {
     const formData = await request.formData();
-    const uploaderName = (formData.get('uploaderName') as string)?.trim() || null;
-    const uploaderEmail = (formData.get('uploaderEmail') as string)?.trim() || null;
+    const uploaderName = (formData.get('uploaderName') as string)?.trim().slice(0, 120) || null;
+    const uploaderEmail = (formData.get('uploaderEmail') as string)?.trim().slice(0, 254) || null;
     const passcodeRaw = formData.get('passcode') ?? formData.get('uploadPasscode');
     const passcodePlain =
-      typeof passcodeRaw === 'string' ? passcodeRaw : passcodeRaw != null ? String(passcodeRaw) : null;
+      typeof passcodeRaw === 'string'
+        ? passcodeRaw
+        : passcodeRaw != null
+          ? String(passcodeRaw)
+          : null;
 
     const files: File[] = [];
     formData.forEach((value) => {
@@ -87,9 +102,12 @@ export async function POST(
     if (files.length === 0) {
       return jsonError('No files provided', 400);
     }
+    if (files.length > MAX_FILES_PER_REQUEST) {
+      return jsonError(`Too many files in one request (max ${MAX_FILES_PER_REQUEST}).`, 400);
+    }
 
-    const client = createServiceRoleClient();
-    const policyCtx = await fetchGuestUploadPolicyContext(eventId, client);
+    const serviceClient = createServiceRoleClient();
+    const policyCtx = await fetchGuestUploadPolicyContext(eventId, serviceClient);
     if (!policyCtx.found) {
       return jsonError('Event not found', 404);
     }
@@ -97,6 +115,19 @@ export async function POST(
     const passcodeRequired =
       policyCtx.uploadPasscodeRequired ||
       !!(policyCtx.uploadPasscodeHash && policyCtx.uploadPasscodeHash.length > 0);
+
+    // Extra rate limit on passcode-protected events to prevent passcode guessing and bcrypt abuse
+    if (passcodeRequired) {
+      const passcodeRateLimited = await enforceRateLimit(request, {
+        bucket: 'guest-upload-passcode',
+        limit: 15,
+        windowMs: 10 * 60_000,
+        keySuffix: eventId,
+      });
+      if (passcodeRateLimited) {
+        return passcodeRateLimited;
+      }
+    }
 
     const policyResult = await evaluateUploadPolicy({
       uploadLinksEnabled: policyCtx.uploadLinksEnabled,
@@ -113,38 +144,58 @@ export async function POST(
       return policyResponse;
     }
 
+    // Validate every file's size and real binary header before uploading anything to Storage
+    const validatedFiles: Array<{
+      buffer: Buffer;
+      mimeType: AllowedMediaMime;
+      ext: AllowedMediaExt;
+    }> = [];
+
     for (const file of files) {
-      if (!isAllowedType(file.type)) {
-        return jsonError(
-          `Invalid type for ${file.name}. Allowed: images and videos.`,
-          400
-        );
-      }
       if (file.size > MAX_FILE_SIZE) {
-        return jsonError(
-          `${file.name} exceeds 50 MB limit.`,
-          400
-        );
+        return jsonError(`${file.name} exceeds the 50 MB limit.`, 400);
       }
-    }
-    const results: Awaited<ReturnType<typeof insertUploadInSupabase>>[] = [];
 
-    for (const file of files) {
-      const arrayBuffer = await file.arrayBuffer();
-      const buffer = Buffer.from(arrayBuffer);
-      const payload: InsertUploadPayload = {
-        eventId,
-        file: buffer,
-        mimeType: file.type || 'application/octet-stream',
-        filename: file.name || 'file',
-        uploaderName,
-        uploaderEmail,
-      };
-      const created = await insertUploadInSupabase(payload, client);
-      results.push(created);
+      const buffer = Buffer.from(await file.arrayBuffer());
+      const check = validateMediaFileBytes(buffer, file.type);
+      if ('reason' in check) {
+        return jsonError(`Invalid file ${file.name}: ${check.reason}`, 400);
+      }
+
+      validatedFiles.push({
+        buffer,
+        mimeType: check.mimeType,
+        ext: check.ext,
+      });
     }
 
-    const created = results.filter((r): r is NonNullable<typeof r> => r !== null);
+    const created = [];
+    for (const item of validatedFiles) {
+      const result = await insertUploadInSupabase(
+        {
+          eventId,
+          file: item.buffer,
+          mimeType: item.mimeType,
+          ext: item.ext,
+          uploaderName,
+          uploaderEmail,
+        },
+        serviceClient
+      );
+
+      if (!('media' in result)) {
+        if (result.policyCode) {
+          return jsonUploadPolicyError(
+            result.policyCode,
+            UPLOAD_POLICY_MESSAGES[result.policyCode]
+          );
+        }
+        continue;
+      }
+
+      created.push(result.media);
+    }
+
     if (created.length === 0) {
       return jsonError('Upload failed', 500);
     }

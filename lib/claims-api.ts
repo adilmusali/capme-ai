@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import type { Claim } from '@/lib/types';
 import type { Database } from '@/lib/supabase';
 
-const CLAIM_STATUSES = ['pending', 'approved', 'rejected', 'paid'] as const;
+const CLAIM_STATUSES = ['pending', 'approved', 'rejected', 'paid', 'refunded'] as const;
 export type ClaimStatus = (typeof CLAIM_STATUSES)[number];
 
 function toClaimStatus(s: string | null | undefined): Claim['status'] {

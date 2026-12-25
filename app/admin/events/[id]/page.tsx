@@ -71,7 +71,7 @@ export default function AdminEventDetailsPage() {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`/api/events/${encodeURIComponent(eventId)}`);
+        const res = await fetch(`/api/admin/events/${encodeURIComponent(eventId)}`);
         if (res.status === 404) {
           setError('Event not found');
           setEvent(null);

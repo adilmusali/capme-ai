@@ -1,22 +1,25 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { supabase } from '@/lib/supabase';
-import type { Event } from '@/lib/types';
-import type { Database } from '@/lib/supabase';
+import { supabase, type Database, type PublicEventRpcRow } from '@/lib/supabase';
+import type { Event, PublicEvent } from '@/lib/types';
 
 const EVENT_STATUSES = ['active', 'completed', 'draft'] as const;
 type EventStatus = (typeof EVENT_STATUSES)[number];
+
 function toEventStatus(s: string | null | undefined): Event['status'] {
   return EVENT_STATUSES.includes(s as EventStatus) ? (s as Event['status']) : 'active';
 }
 
-/** Columns for events_with_aggregates (no passcode hash). */
+function toPublicEventStatus(s: string | null | undefined): PublicEvent['status'] {
+  return s === 'completed' ? 'completed' : 'active';
+}
+
+/** Columns selected from the events_with_aggregates view (never contains passcode hashes). */
 const EVENT_WITH_AGGREGATES_SELECT =
   'id, name, date, status, qr_code_url, uploads_count, claims_count, revenue, organizer_id, qr_scans_count, budget, upload_expires_at, upload_max_files_total, upload_links_enabled, upload_passcode_required' as const;
 
-/**
- * events table row shape for selects. `upload_passcode_hash` is only used to derive
- * uploadPasscodeRequired and must never be returned on the public Event type.
- */
+const EVENT_TABLE_SELECT =
+  'id, name, date, status, qr_code_url, organizer_id, budget, upload_expires_at, upload_max_files_total, upload_links_enabled, upload_passcode_required' as const;
+
 type EventRow = {
   id: string;
   name: string;
@@ -32,19 +35,13 @@ type EventRow = {
   upload_expires_at?: string | null;
   upload_max_files_total?: number | null;
   upload_links_enabled?: boolean | null;
-  /** Present only on events table rows; never expose to clients. */
   upload_passcode_required?: boolean | null;
-  upload_passcode_hash?: string | null;
 };
 
 function mapUploadPolicyFields(row: EventRow): Pick<
   Event,
   'uploadExpiresAt' | 'uploadMaxFilesTotal' | 'uploadLinksEnabled' | 'uploadPasscodeRequired'
 > {
-  const passcodeRequired =
-    typeof row.upload_passcode_required === 'boolean'
-      ? row.upload_passcode_required
-      : !!(row.upload_passcode_hash && row.upload_passcode_hash.length > 0);
   return {
     uploadExpiresAt: row.upload_expires_at ?? null,
     uploadMaxFilesTotal:
@@ -52,14 +49,11 @@ function mapUploadPolicyFields(row: EventRow): Pick<
         ? row.upload_max_files_total
         : null,
     uploadLinksEnabled: row.upload_links_enabled !== false,
-    uploadPasscodeRequired: passcodeRequired,
+    uploadPasscodeRequired: row.upload_passcode_required === true,
   };
 }
 
-/**
- * Map Supabase event row (or events_with_aggregates view row) to app Event type.
- * Uses aggregates when present (view); otherwise 0.
- */
+/** Converts a full database event row or view row into the internal Event shape. */
 function mapRowToEvent(row: EventRow): Event {
   return {
     id: row.id,
@@ -77,86 +71,167 @@ function mapRowToEvent(row: EventRow): Event {
   };
 }
 
+/** Converts a guest-safe RPC row into a PublicEvent without exposing private or financial fields. */
+function mapRowToPublicEvent(row: PublicEventRpcRow): PublicEvent {
+  return {
+    id: row.id,
+    name: row.name,
+    date: row.date,
+    status: toPublicEventStatus(row.status),
+    uploads: typeof row.uploads_count === 'number' ? row.uploads_count : 0,
+    qrCode: row.qr_code_url || '',
+    uploadExpiresAt: row.upload_expires_at ?? null,
+    uploadMaxFilesTotal:
+      typeof row.upload_max_files_total === 'number' && Number.isFinite(row.upload_max_files_total)
+        ? row.upload_max_files_total
+        : null,
+    uploadLinksEnabled: row.upload_links_enabled !== false,
+    uploadPasscodeRequired: row.upload_passcode_required === true,
+  };
+}
+
+function clampPagination(limit?: number, offset?: number): { limit: number; offset: number } {
+  const safeLimit =
+    typeof limit === 'number' && Number.isFinite(limit)
+      ? Math.min(Math.max(Math.floor(limit), 1), 200)
+      : 100;
+  const safeOffset =
+    typeof offset === 'number' && Number.isFinite(offset)
+      ? Math.max(Math.floor(offset), 0)
+      : 0;
+  return { limit: safeLimit, offset: safeOffset };
+}
+
 /**
- * Fetch all events from Supabase with aggregates (uploads, claims, revenue).
- * Uses events_with_aggregates view when available; falls back to events table with zeros.
+ * Fetches guest-safe public events (active and completed only, no drafts or financials).
  */
-export async function fetchEventsFromSupabase(): Promise<Event[]> {
-  const { data, error } = await (supabase as any)
-    .from('events_with_aggregates')
-    .select(EVENT_WITH_AGGREGATES_SELECT)
-    .order('date', { ascending: false });
+export async function fetchPublicEvents(
+  options: { limit?: number; offset?: number } = {},
+  client?: SupabaseClient<Database>
+): Promise<PublicEvent[]> {
+  const db = client ?? supabase;
+  const { limit, offset } = clampPagination(options.limit, options.offset);
+
+  const { data, error } = await db.rpc('get_public_events', {
+    p_limit: limit,
+    p_offset: offset,
+  });
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.warn('Supabase fetchEvents (view) error:', error.message);
+      console.warn('Supabase get_public_events error:', error.message);
     }
-    const fallback = await fetchEventsFromEventsTable();
-    return fallback;
+    return [];
+  }
+
+  return (data ?? []).map(mapRowToPublicEvent);
+}
+
+/**
+ * Fetches one guest-safe public event by ID. Returns null for drafts or missing events.
+ */
+export async function fetchPublicEventById(
+  id: string,
+  client?: SupabaseClient<Database>
+): Promise<PublicEvent | null> {
+  const db = client ?? supabase;
+  const { data, error } = await db.rpc('get_public_event', {
+    p_event_id: id,
+  });
+
+  if (error || !data || data.length === 0) {
+    return null;
+  }
+
+  return mapRowToPublicEvent(data[0]);
+}
+
+/**
+ * Fetches all events with aggregates for authenticated admins (paginated).
+ */
+export async function fetchAllEventsForAdmin(
+  client: SupabaseClient<Database>,
+  options: { limit?: number; offset?: number } = {}
+): Promise<Event[]> {
+  const { limit, offset } = clampPagination(options.limit, options.offset);
+  const { data, error } = await client
+    .from('events_with_aggregates')
+    .select(EVENT_WITH_AGGREGATES_SELECT)
+    .order('date', { ascending: false })
+    .range(offset, offset + limit - 1);
+
+  if (error) {
+    if (process.env.NODE_ENV === 'development') {
+      console.warn('Supabase fetchAllEventsForAdmin (view) error:', error.message);
+    }
+    return fetchEventsFromEventsTable(client, { limit, offset });
   }
 
   return (data ?? []).map(mapRowToEvent);
 }
 
-/** Fallback: fetch from events table only (no aggregates). */
-async function fetchEventsFromEventsTable(): Promise<Event[]> {
-  const { data, error } = await supabase
+/** Fallback query on the base events table when the aggregates view is unavailable. */
+async function fetchEventsFromEventsTable(
+  client: SupabaseClient<Database>,
+  options: { limit: number; offset: number }
+): Promise<Event[]> {
+  const { data, error } = await client
     .from('events')
-    .select(
-      'id, name, date, status, qr_code_url, organizer_id, budget, upload_expires_at, upload_max_files_total, upload_links_enabled, upload_passcode_hash'
-    )
-    .order('date', { ascending: false });
+    .select(EVENT_TABLE_SELECT)
+    .order('date', { ascending: false })
+    .range(options.offset, options.offset + options.limit - 1);
 
   if (error) return [];
   return (data ?? []).map(mapRowToEvent);
 }
 
 /**
- * Fetch a single event by id from Supabase with aggregates.
- * Uses events_with_aggregates view when available; falls back to events table with zeros.
+ * Fetches a single event with aggregates using the caller's Supabase client (respects RLS).
  */
-export async function fetchEventFromSupabase(id: string): Promise<Event | null> {
-  const { data, error } = await (supabase as any)
+export async function fetchEventFromSupabase(
+  id: string,
+  client?: SupabaseClient<Database>
+): Promise<Event | null> {
+  const db = client ?? supabase;
+  const { data, error } = await db
     .from('events_with_aggregates')
     .select(EVENT_WITH_AGGREGATES_SELECT)
     .eq('id', id)
-    .single();
+    .maybeSingle();
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
       console.warn('Supabase fetchEvent (view) error:', error.message);
     }
-    return fetchEventFromEventsTable(id);
+    return fetchEventFromEventsTable(id, db);
   }
 
   return data ? mapRowToEvent(data) : null;
 }
 
-/** Fallback: fetch single event from events table (no aggregates). */
-async function fetchEventFromEventsTable(id: string): Promise<Event | null> {
-  const { data, error } = await supabase
+async function fetchEventFromEventsTable(
+  id: string,
+  client: SupabaseClient<Database>
+): Promise<Event | null> {
+  const { data, error } = await client
     .from('events')
-    .select(
-      'id, name, date, status, qr_code_url, organizer_id, budget, upload_expires_at, upload_max_files_total, upload_links_enabled, upload_passcode_hash'
-    )
+    .select(EVENT_TABLE_SELECT)
     .eq('id', id)
-    .single();
+    .maybeSingle();
 
   if (error || !data) return null;
   return mapRowToEvent(data);
 }
 
 /**
- * Insert a new event into Supabase. id and qr_code_url are set by DB/defaults.
- * Pass organizerId so RLS allows insert and the event is owned by that user.
- * Returns the created event or null on error.
+ * Inserts a new event owned by the given organizer.
  */
 export async function insertEventIntoSupabase(
   payload: { name: string; date: string; status?: string; organizerId?: string | null; budget?: number | null },
   client?: SupabaseClient<Database>
 ): Promise<Event | null> {
   const db = client ?? supabase;
-  const insertRow = {
+  const insertRow: Database['public']['Tables']['events']['Insert'] = {
     name: payload.name.trim(),
     date: payload.date,
     status: payload.status ?? 'active',
@@ -164,12 +239,10 @@ export async function insertEventIntoSupabase(
     organizer_id: payload.organizerId ?? null,
     budget: payload.budget ?? null,
   };
-  const { data, error } = await (db as any)
+  const { data, error } = await db
     .from('events')
     .insert(insertRow)
-    .select(
-      'id, name, date, status, qr_code_url, organizer_id, budget, upload_expires_at, upload_max_files_total, upload_links_enabled'
-    )
+    .select(EVENT_TABLE_SELECT)
     .single();
 
   if (error) {
@@ -182,25 +255,28 @@ export async function insertEventIntoSupabase(
 }
 
 /**
- * Fetch events for one organizer (their own events only).
- * Uses events_with_aggregates when available; falls back to events table with zeros.
+ * Fetches events owned by one organizer (paginated).
  */
 export async function fetchEventsByOrganizerId(
   organizerId: string,
-  client?: SupabaseClient<Database>
+  client?: SupabaseClient<Database>,
+  options: { limit?: number; offset?: number } = {}
 ): Promise<Event[]> {
   const db = client ?? supabase;
-  const { data, error } = await (db as any)
+  const { limit, offset } = clampPagination(options.limit, options.offset);
+
+  const { data, error } = await db
     .from('events_with_aggregates')
     .select(EVENT_WITH_AGGREGATES_SELECT)
     .eq('organizer_id', organizerId)
-    .order('date', { ascending: false });
+    .order('date', { ascending: false })
+    .range(offset, offset + limit - 1);
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
       console.warn('Supabase fetchEventsByOrganizerId (view) error:', error.message);
     }
-    return fetchEventsByOrganizerIdFromTable(organizerId, db);
+    return fetchEventsByOrganizerIdFromTable(organizerId, db, { limit, offset });
   }
 
   return (data ?? []).map(mapRowToEvent);
@@ -208,15 +284,15 @@ export async function fetchEventsByOrganizerId(
 
 async function fetchEventsByOrganizerIdFromTable(
   organizerId: string,
-  client: SupabaseClient<Database>
+  client: SupabaseClient<Database>,
+  options: { limit: number; offset: number }
 ): Promise<Event[]> {
-  const { data, error } = await (client as any)
+  const { data, error } = await client
     .from('events')
-    .select(
-      'id, name, date, status, qr_code_url, organizer_id, budget, upload_expires_at, upload_max_files_total, upload_links_enabled, upload_passcode_hash'
-    )
+    .select(EVENT_TABLE_SELECT)
     .eq('organizer_id', organizerId)
-    .order('date', { ascending: false });
+    .order('date', { ascending: false })
+    .range(options.offset, options.offset + options.limit - 1);
 
   if (error) return [];
   return (data ?? []).map(mapRowToEvent);
@@ -230,21 +306,18 @@ export type UpdateEventPayload = {
   uploadLinksEnabled?: boolean;
   uploadExpiresAt?: string | null;
   uploadMaxFilesTotal?: number | null;
-  /** Set only from API route after hashing; null clears passcode. */
-  uploadPasscodeHash?: string | null;
 };
 
 /**
- * Update an event by id. Only provided fields are updated.
- * Uses the given client for auth; returns updated event or null.
+ * Updates an event's editable columns through the caller's Supabase client (respects RLS).
+ * Passcode hashes are managed separately via setEventUploadPasscodeHash().
  */
 export async function updateEventInSupabase(
   id: string,
   payload: UpdateEventPayload,
-  client?: SupabaseClient<Database>
+  client: SupabaseClient<Database>
 ): Promise<Event | null> {
-  const db = client ?? supabase;
-  const updates: Record<string, unknown> = {};
+  const updates: Database['public']['Tables']['events']['Update'] = {};
   if (payload.name !== undefined) updates.name = payload.name.trim();
   if (payload.date !== undefined) updates.date = payload.date;
   if (payload.status !== undefined) updates.status = payload.status;
@@ -258,19 +331,16 @@ export async function updateEventInSupabase(
   if (payload.uploadMaxFilesTotal !== undefined) {
     updates.upload_max_files_total = payload.uploadMaxFilesTotal;
   }
-  if (payload.uploadPasscodeHash !== undefined) {
-    updates.upload_passcode_hash = payload.uploadPasscodeHash;
+
+  if (Object.keys(updates).length === 0) {
+    return fetchEventFromSupabase(id, client);
   }
 
-  if (Object.keys(updates).length === 0) return fetchEventFromSupabase(id);
-
-  const { data, error } = await (db as any)
+  const { data, error } = await client
     .from('events')
     .update(updates)
     .eq('id', id)
-    .select(
-      'id, name, date, status, qr_code_url, organizer_id, budget, upload_expires_at, upload_max_files_total, upload_links_enabled, upload_passcode_hash'
-    )
+    .select(EVENT_TABLE_SELECT)
     .maybeSingle();
 
   if (error) {
@@ -282,7 +352,50 @@ export async function updateEventInSupabase(
   return data ? mapRowToEvent(data) : null;
 }
 
-/** Server-only: upload count, policy flags, and passcode hash for guest POST /uploads. */
+/**
+ * Saves or removes an event's hashed upload passcode in the private event_upload_secrets table.
+ * Requires a service-role client; a database trigger keeps events.upload_passcode_required in sync.
+ */
+export async function setEventUploadPasscodeHash(
+  eventId: string,
+  passcodeHash: string | null,
+  serviceClient: SupabaseClient<Database>
+): Promise<boolean> {
+  if (passcodeHash === null) {
+    const { error } = await serviceClient
+      .from('event_upload_secrets')
+      .delete()
+      .eq('event_id', eventId);
+    if (error) {
+      if (process.env.NODE_ENV === 'development') {
+        console.warn('Supabase delete event upload secret error:', error.message);
+      }
+      return false;
+    }
+    return true;
+  }
+
+  const { error } = await serviceClient
+    .from('event_upload_secrets')
+    .upsert(
+      {
+        event_id: eventId,
+        passcode_hash: passcodeHash,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'event_id' }
+    );
+
+  if (error) {
+    if (process.env.NODE_ENV === 'development') {
+      console.warn('Supabase upsert event upload secret error:', error.message);
+    }
+    return false;
+  }
+  return true;
+}
+
+/** Server-only context used to check upload rules before accepting guest files. */
 export type GuestUploadPolicyContext =
   | {
       found: true;
@@ -296,32 +409,34 @@ export type GuestUploadPolicyContext =
   | { found: false };
 
 /**
- * Load data required to run `evaluateUploadPolicy` (service role recommended).
- * Uses `events_with_aggregates` for counts; reads `upload_passcode_hash` from `events`.
+ * Loads event upload counts, policy settings, and the private passcode hash (service role only).
  */
 export async function fetchGuestUploadPolicyContext(
   eventId: string,
-  client: SupabaseClient<Database>
+  serviceClient: SupabaseClient<Database>
 ): Promise<GuestUploadPolicyContext> {
-  const { data: agg, error: aggError } = await (client as any)
-    .from('events_with_aggregates')
-    .select(
-      'uploads_count, upload_expires_at, upload_max_files_total, upload_links_enabled, upload_passcode_required'
-    )
-    .eq('id', eventId)
-    .maybeSingle();
+  const [aggRes, secretRes] = await Promise.all([
+    serviceClient
+      .from('events_with_aggregates')
+      .select(
+        'uploads_count, upload_expires_at, upload_max_files_total, upload_links_enabled, upload_passcode_required'
+      )
+      .eq('id', eventId)
+      .maybeSingle(),
+    serviceClient
+      .from('event_upload_secrets')
+      .select('passcode_hash')
+      .eq('event_id', eventId)
+      .maybeSingle(),
+  ]);
 
-  const { data: secretRow } = await (client as any)
-    .from('events')
-    .select('upload_passcode_hash')
-    .eq('id', eventId)
-    .maybeSingle();
+  const hash = secretRes.data?.passcode_hash ?? null;
 
-  if (aggError || !agg) {
-    const { data: ev, error: evError } = await (client as any)
+  if (aggRes.error || !aggRes.data) {
+    const { data: ev, error: evError } = await serviceClient
       .from('events')
       .select(
-        'upload_expires_at, upload_max_files_total, upload_links_enabled, upload_passcode_hash'
+        'upload_expires_at, upload_max_files_total, upload_links_enabled, upload_passcode_required'
       )
       .eq('id', eventId)
       .maybeSingle();
@@ -330,14 +445,12 @@ export async function fetchGuestUploadPolicyContext(
       return { found: false };
     }
 
-    const { count, error: countError } = await client
+    const { count, error: countError } = await serviceClient
       .from('uploads')
       .select('*', { count: 'exact', head: true })
       .eq('event_id', eventId);
 
     const currentUploadCount = !countError && typeof count === 'number' ? count : 0;
-    const hash = (ev.upload_passcode_hash as string | null | undefined) ?? null;
-    const uploadPasscodeRequired = !!(hash && hash.length > 0);
 
     return {
       found: true,
@@ -349,24 +462,22 @@ export async function fetchGuestUploadPolicyContext(
         Number.isFinite(ev.upload_max_files_total)
           ? ev.upload_max_files_total
           : null,
-      uploadPasscodeRequired,
+      uploadPasscodeRequired: ev.upload_passcode_required === true || !!hash,
       uploadPasscodeHash: hash,
     };
   }
 
-  const hash = (secretRow?.upload_passcode_hash as string | null | undefined) ?? null;
-
   return {
     found: true,
-    currentUploadCount: typeof agg.uploads_count === 'number' ? agg.uploads_count : 0,
-    uploadLinksEnabled: agg.upload_links_enabled !== false,
-    uploadExpiresAt: agg.upload_expires_at ?? null,
+    currentUploadCount: typeof aggRes.data.uploads_count === 'number' ? aggRes.data.uploads_count : 0,
+    uploadLinksEnabled: aggRes.data.upload_links_enabled !== false,
+    uploadExpiresAt: aggRes.data.upload_expires_at ?? null,
     uploadMaxFilesTotal:
-      typeof agg.upload_max_files_total === 'number' &&
-      Number.isFinite(agg.upload_max_files_total)
-        ? agg.upload_max_files_total
+      typeof aggRes.data.upload_max_files_total === 'number' &&
+      Number.isFinite(aggRes.data.upload_max_files_total)
+        ? aggRes.data.upload_max_files_total
         : null,
-    uploadPasscodeRequired: !!agg.upload_passcode_required,
+    uploadPasscodeRequired: aggRes.data.upload_passcode_required === true || !!hash,
     uploadPasscodeHash: hash,
   };
 }

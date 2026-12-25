@@ -1,34 +1,45 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { MediaFile } from '@/lib/types';
 import type { Database } from '@/lib/supabase';
+import {
+  buildSafeStoragePath,
+  type AllowedMediaExt,
+  type AllowedMediaMime,
+} from '@/lib/upload-validation';
+import { isUploadPolicyErrorCode, type UploadPolicyErrorCode } from '@/lib/upload-policy-codes';
 
 const BUCKET_ID = 'event-uploads';
 
-/** Row from public.uploads table */
-type UploadRow = Database['public']['Tables']['uploads']['Row'];
+type UploadRowBase = Pick<
+  Database['public']['Tables']['uploads']['Row'],
+  'id' | 'event_id' | 'file_url' | 'file_type' | 'faces_detected' | 'uploader_name' | 'created_at'
+>;
 
-/** Normalize file_type from DB to MediaFile type */
+type UploadRowWithEvent = UploadRowBase & {
+  events?: { name: string } | null;
+};
+
+/** Normalizes file_type from the database into image or video. */
 function toMediaType(fileType: string | null | undefined): 'image' | 'video' {
   const t = (fileType ?? '').toLowerCase();
   if (t === 'video' || t.startsWith('video/')) return 'video';
   return 'image';
 }
 
-/** Get filename from storage URL (path or full URL). */
+/** Extracts the file basename from a storage URL for display. */
 function filenameFromUrl(fileUrl: string): string {
   try {
-    const path = fileUrl.includes('/storage/') ? new URL(fileUrl).pathname.split('/').pop() ?? fileUrl : fileUrl;
+    const path = fileUrl.includes('/storage/')
+      ? new URL(fileUrl).pathname.split('/').pop() ?? fileUrl
+      : fileUrl;
     return path || 'file';
   } catch {
     return 'file';
   }
 }
 
-/**
- * Map a Supabase uploads row to the app MediaFile type.
- * eventName can be passed when not joining events table.
- */
-export function mapRowToMediaFile(row: UploadRow, eventName?: string | null): MediaFile {
+/** Maps a database upload row to the MediaFile shape (never exposes uploader_email). */
+export function mapRowToMediaFile(row: UploadRowBase, eventName?: string | null): MediaFile {
   const url = row.file_url || '';
   const filename = filenameFromUrl(url);
   const facesDetected = Array.isArray(row.faces_detected) ? row.faces_detected.length : 0;
@@ -41,36 +52,49 @@ export function mapRowToMediaFile(row: UploadRow, eventName?: string | null): Me
     url,
     uploadDate: row.created_at ?? '',
     facesDetected,
-    size: '', // DB has no size column; optional for display
+    size: '',
     uploader: row.uploader_name ?? undefined,
   };
 }
 
-/** Payload for inserting one upload: file bytes + metadata. */
+/** Validated file bytes and metadata ready to store in Supabase. */
 export interface InsertUploadPayload {
   eventId: string;
-  /** File bytes (Buffer or Uint8Array). */
   file: Buffer | Uint8Array;
-  /** MIME type, e.g. image/jpeg, video/mp4. */
-  mimeType: string;
-  /** Original filename (used to derive extension). */
-  filename: string;
+  mimeType: AllowedMediaMime;
+  ext: AllowedMediaExt;
   uploaderName?: string | null;
   uploaderEmail?: string | null;
 }
 
+export type InsertUploadResult =
+  | { ok: true; media: MediaFile }
+  | { ok: false; policyCode?: UploadPolicyErrorCode; message: string };
+
+function extractTriggerPolicyCode(errorMessage: string | undefined): UploadPolicyErrorCode | undefined {
+  if (!errorMessage) return undefined;
+  const trimmed = errorMessage.trim();
+  if (isUploadPolicyErrorCode(trimmed)) {
+    return trimmed;
+  }
+  const knownCodes: UploadPolicyErrorCode[] = [
+    'upload_limit_reached',
+    'upload_disabled',
+    'upload_expired',
+  ];
+  return knownCodes.find((code) => trimmed.includes(code));
+}
+
 /**
- * Upload file to Storage and insert a row into public.uploads.
- * Uses the provided client (must be service role for Storage + RLS bypass on uploads).
- * Returns the created MediaFile or null on error.
+ * Uploads a verified file to Storage and saves its metadata row in public.uploads.
+ * If the database insert fails (for example, an upload limit trigger fires), the uploaded
+ * file is removed from Storage so orphaned files are not left behind.
  */
 export async function insertUploadInSupabase(
   payload: InsertUploadPayload,
   client: SupabaseClient<Database>
-): Promise<MediaFile | null> {
-  const ext = payload.filename.split('.').pop()?.toLowerCase() || 'bin';
-  const uploadId = crypto.randomUUID();
-  const path = `${payload.eventId}/${uploadId}.${ext}`;
+): Promise<InsertUploadResult> {
+  const path = buildSafeStoragePath(payload.eventId, payload.ext);
   const fileType = payload.mimeType.startsWith('video/') ? 'video' : 'image';
 
   const { error: uploadError } = await client.storage
@@ -84,60 +108,78 @@ export async function insertUploadInSupabase(
     if (process.env.NODE_ENV === 'development') {
       console.warn('Supabase storage upload error:', uploadError.message);
     }
-    return null;
+    return { ok: false, message: 'Failed to store uploaded file' };
   }
 
   const { data: urlData } = client.storage.from(BUCKET_ID).getPublicUrl(path);
   const fileUrl = urlData.publicUrl;
 
-  const insertRow = {
+  const insertRow: Database['public']['Tables']['uploads']['Insert'] = {
     event_id: payload.eventId,
     file_url: fileUrl,
     file_type: fileType,
-    faces_detected: [] as string[],
+    faces_detected: [],
     uploader_name: payload.uploaderName ?? null,
     uploader_email: payload.uploaderEmail ?? null,
   };
 
-  const { data: row, error: insertError } = await (client as any)
+  const { data: row, error: insertError } = await client
     .from('uploads')
     .insert(insertRow)
-    .select()
+    .select('id, event_id, file_url, file_type, faces_detected, uploader_name, created_at')
     .single();
 
   if (insertError || !row) {
+    // Roll back the storage object so failed inserts never leave orphaned files
+    await client.storage.from(BUCKET_ID).remove([path]).catch(() => {});
+
+    const policyCode = extractTriggerPolicyCode(insertError?.message);
     if (process.env.NODE_ENV === 'development') {
       console.warn('Supabase uploads insert error:', insertError?.message);
     }
-    return null;
+    return {
+      ok: false,
+      policyCode,
+      message: policyCode ? policyCode : 'Failed to save upload record',
+    };
   }
 
-  return mapRowToMediaFile(row as UploadRow);
+  return { ok: true, media: mapRowToMediaFile(row) };
+}
+
+function clampUploadsLimit(limit?: number): number {
+  if (typeof limit === 'number' && Number.isFinite(limit)) {
+    return Math.min(Math.max(Math.floor(limit), 1), 1000);
+  }
+  return 500;
 }
 
 /**
- * Fetch all uploads for one event, with event name.
- * Pass a client that has permission to read uploads (e.g. organizer's server client or service role).
+ * Fetches uploads for a single event using a caller-scoped Supabase client (respects RLS).
+ * Excludes uploader_email from the query so guest email addresses are not exposed.
  */
 export async function fetchUploadsByEventId(
   eventId: string,
-  client: SupabaseClient<Database>
+  client: SupabaseClient<Database>,
+  limit?: number
 ): Promise<MediaFile[]> {
-  const { data: rows, error } = await (client as any)
+  const { data: rows, error } = await client
     .from('uploads')
-    .select(`
+    .select(
+      `
       id,
       event_id,
       file_url,
       file_type,
       faces_detected,
       uploader_name,
-      uploader_email,
       created_at,
       events ( name )
-    `)
+    `
+    )
     .eq('event_id', eventId)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .limit(clampUploadsLimit(limit));
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
@@ -146,38 +188,38 @@ export async function fetchUploadsByEventId(
     return [];
   }
 
-  return (rows ?? []).map((r: any) => {
-    const eventName = r.events?.name ?? null;
-    const { events: _, ...row } = r;
-    return mapRowToMediaFile(row as UploadRow, eventName);
-  });
+  return ((rows ?? []) as unknown as UploadRowWithEvent[]).map((r) =>
+    mapRowToMediaFile(r, r.events?.name ?? null)
+  );
 }
 
 /**
- * Fetch uploads for multiple events (e.g. organizer's or admin list).
- * Joins events to include event name. Pass a client with read permission.
+ * Fetches uploads across multiple events using a caller-scoped Supabase client (respects RLS).
  */
 export async function fetchUploadsForEventIds(
   eventIds: string[],
-  client: SupabaseClient<Database>
+  client: SupabaseClient<Database>,
+  limit?: number
 ): Promise<MediaFile[]> {
   if (eventIds.length === 0) return [];
 
-  const { data: rows, error } = await (client as any)
+  const { data: rows, error } = await client
     .from('uploads')
-    .select(`
+    .select(
+      `
       id,
       event_id,
       file_url,
       file_type,
       faces_detected,
       uploader_name,
-      uploader_email,
       created_at,
       events ( name )
-    `)
+    `
+    )
     .in('event_id', eventIds)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .limit(clampUploadsLimit(limit));
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
@@ -186,9 +228,7 @@ export async function fetchUploadsForEventIds(
     return [];
   }
 
-  return (rows ?? []).map((r: any) => {
-    const eventName = r.events?.name ?? null;
-    const { events: _, ...row } = r;
-    return mapRowToMediaFile(row as UploadRow, eventName);
-  });
+  return ((rows ?? []) as unknown as UploadRowWithEvent[]).map((r) =>
+    mapRowToMediaFile(r, r.events?.name ?? null)
+  );
 }

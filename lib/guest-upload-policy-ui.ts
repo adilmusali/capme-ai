@@ -1,11 +1,18 @@
-import type { Event } from '@/lib/types';
+import type { PublicEvent } from '@/lib/types';
 import {
   type UploadPolicyErrorCode,
   isUploadPolicyErrorCode,
 } from '@/lib/upload-policy-codes';
 
-/** Client-side hint from GET event (server still enforces). */
-export function getGuestUploadBlockedReason(event: Event): UploadPolicyErrorCode | null {
+export type GuestUploadPolicyEventFields = Pick<
+  PublicEvent,
+  'uploads' | 'uploadExpiresAt' | 'uploadMaxFilesTotal' | 'uploadLinksEnabled' | 'uploadPasscodeRequired'
+>;
+
+/** Client-side hint from the event response (the server still enforces every rule). */
+export function getGuestUploadBlockedReason(
+  event: GuestUploadPolicyEventFields
+): UploadPolicyErrorCode | null {
   if (!event.uploadLinksEnabled) {
     return 'upload_disabled';
   }

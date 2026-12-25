@@ -45,4 +45,9 @@ describe('updateEventBodySchema', () => {
     expect(r.success).toBe(true);
     if (r.success) expect(r.data.uploadMaxFilesTotal).toBe(10);
   });
+
+  it('rejects non-datetime strings for uploadExpiresAt', () => {
+    const r = updateEventBodySchema.safeParse({ uploadExpiresAt: 'not-a-date' });
+    expect(r.success).toBe(false);
+  });
 });

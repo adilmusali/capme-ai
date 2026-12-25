@@ -1,27 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
-import { fetchEventFromSupabase, updateEventInSupabase } from '@/lib/events-api';
+import {
+  fetchEventFromSupabase,
+  fetchPublicEventById,
+  setEventUploadPasscodeHash,
+  updateEventInSupabase,
+} from '@/lib/events-api';
 import { updateEventBodySchema } from '@/lib/events-api-schema';
-import { createServerSupabaseClient, createServiceRoleClient } from '@/lib/supabase/server';
+import { createServiceRoleClient } from '@/lib/supabase/server';
+import { requireRole } from '@/lib/api-auth';
+import { isValidUuid } from '@/lib/upload-validation';
 import { jsonError } from '@/lib/api-response';
 
 /**
- * Public API: get a single event by id (e.g. for validating upload links).
- * Response includes guest-safe upload policy: uploadExpiresAt, uploadMaxFilesTotal,
- * uploadLinksEnabled, uploadPasscodeRequired (never includes passcode or hash).
- * No auth required.
+ * Public guest endpoint: returns one active or completed event with safe fields only.
+ * Draft events and financial metrics are never exposed here.
  */
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  if (!id) {
-    return jsonError('Event id required', 400);
+  if (!isValidUuid(id)) {
+    return jsonError('Invalid event id', 400);
   }
 
   try {
-    const event = await fetchEventFromSupabase(id);
+    const event = await fetchPublicEventById(id);
     if (!event) {
       return jsonError('Event not found', 404);
     }
@@ -35,24 +40,22 @@ export async function GET(
 }
 
 /**
- * Update an event by id. Requires authenticated user (RLS: authenticated can update).
- * Body may include guest upload policy: uploadLinksEnabled, uploadExpiresAt (ISO or null),
- * uploadMaxFilesTotal (int | null), uploadPasscode (plaintext → hashed; null/"" clears).
+ * Updates an event and its guest upload policy.
+ * Requires an active admin or the active organizer who owns the event.
  */
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  if (!id) {
-    return jsonError('Event id required', 400);
+  if (!isValidUuid(id)) {
+    return jsonError('Invalid event id', 400);
   }
 
   try {
-    const supabase = await createServerSupabaseClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      return jsonError('Unauthorized', 401);
+    const auth = await requireRole(['organizer', 'admin']);
+    if ('response' in auth) {
+      return auth.response;
     }
 
     const raw = await request.json().catch(() => ({}));
@@ -62,44 +65,49 @@ export async function PATCH(
       return jsonError(msg || 'Invalid request body', 400);
     }
 
-    const existing = await fetchEventFromSupabase(id);
+    const existing = await fetchEventFromSupabase(id, auth.ctx.supabase);
     if (!existing) {
       return jsonError('Event not found', 404);
     }
-    const { data: profile } = await (supabase as any)
-      .from('profiles')
-      .select('role')
-      .eq('id', user.id)
-      .single();
-    const isOrganizer = existing.organizerId === user.id;
-    const isAdmin = profile?.role === 'admin';
-    if (!isOrganizer && !isAdmin) {
+
+    const isAdmin = auth.ctx.profile.role === 'admin';
+    const isOwner = existing.organizerId === auth.ctx.user.id;
+    if (!isAdmin && !isOwner) {
       return jsonError('You do not have permission to update this event', 403);
     }
 
-    const db = isAdmin ? createServiceRoleClient() : supabase;
+    const { uploadPasscode, ...eventFields } = parsed.data;
 
-    const { uploadPasscode, ...rest } = parsed.data;
-    let uploadPasscodeHash: string | null | undefined = undefined;
-    if (uploadPasscode !== undefined) {
-      const t = typeof uploadPasscode === 'string' ? uploadPasscode.trim() : '';
-      if (uploadPasscode === null || t === '') {
-        uploadPasscodeHash = null;
-      } else {
-        uploadPasscodeHash = await bcrypt.hash(t, 10);
+    // Update the public.events row through the caller's RLS-enforced client
+    if (Object.keys(eventFields).length > 0) {
+      const updated = await updateEventInSupabase(id, eventFields, auth.ctx.supabase);
+      if (!updated) {
+        return jsonError('Failed to update event', 500);
       }
     }
 
-    const event = await updateEventInSupabase(
-      id,
-      { ...rest, ...(uploadPasscodeHash !== undefined ? { uploadPasscodeHash } : {}) },
-      db
-    );
-    if (!event) {
-      return jsonError('Failed to update event', 500);
+    // Store or clear the hashed passcode in the private event_upload_secrets table
+    if (uploadPasscode !== undefined) {
+      const trimmed = typeof uploadPasscode === 'string' ? uploadPasscode.trim() : '';
+      const passcodeHash =
+        uploadPasscode === null || trimmed === '' ? null : await bcrypt.hash(trimmed, 10);
+
+      const secretSaved = await setEventUploadPasscodeHash(
+        id,
+        passcodeHash,
+        createServiceRoleClient()
+      );
+      if (!secretSaved) {
+        return jsonError('Failed to update upload passcode', 500);
+      }
     }
 
-    return NextResponse.json(event);
+    const refreshed = await fetchEventFromSupabase(id, auth.ctx.supabase);
+    if (!refreshed) {
+      return jsonError('Failed to load updated event', 500);
+    }
+
+    return NextResponse.json(refreshed);
   } catch (error) {
     if (process.env.NODE_ENV === 'development') {
       console.error('PATCH /api/events/[id] error:', error);

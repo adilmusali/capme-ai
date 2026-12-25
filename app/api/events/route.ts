@@ -1,16 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { fetchEventsFromSupabase, insertEventIntoSupabase } from '@/lib/events-api';
+import { fetchPublicEvents, insertEventIntoSupabase } from '@/lib/events-api';
 import { createEventBodySchema } from '@/lib/events-api-schema';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { requireRole } from '@/lib/api-auth';
 import { jsonError } from '@/lib/api-response';
 
 /**
- * Public API: list events for guest flows (find-photos, upload-event-photos).
- * No auth required.
+ * Public guest endpoint: lists active and completed events using safe public fields only.
+ * Supports optional pagination via ?limit= and ?offset=.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const events = await fetchEventsFromSupabase();
+    const searchParams = request.nextUrl.searchParams;
+    const limitParam = searchParams.get('limit');
+    const offsetParam = searchParams.get('offset');
+    const limit = limitParam !== null ? Number(limitParam) : undefined;
+    const offset = offsetParam !== null ? Number(offsetParam) : undefined;
+
+    const events = await fetchPublicEvents({ limit, offset });
     return NextResponse.json(events);
   } catch (error) {
     if (process.env.NODE_ENV === 'development') {
@@ -21,33 +27,13 @@ export async function GET() {
 }
 
 /**
- * Create a new event. Requires authenticated user (RLS: authenticated can insert).
- * Body: { name: string, date: string, status?: 'active' | 'completed' | 'draft' }
+ * Creates a new event owned by the logged-in active organizer or admin.
  */
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createServerSupabaseClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      return jsonError('Unauthorized', 401);
-    }
-
-    const { data: profileRow, error: profileError } = await supabase
-      .from('profiles')
-      .select('role, status')
-      .eq('id', user.id)
-      .single();
-
-    if (profileError || !profileRow) {
-      return jsonError('Profile not found', 403);
-    }
-
-    const profile = profileRow as { role: string; status: string };
-    const { role, status } = profile;
-    const canCreateEvents =
-      (role === 'organizer' || role === 'admin') && status === 'active';
-    if (!canCreateEvents) {
-      return jsonError('Only active organizers and admins can create events', 403);
+    const auth = await requireRole(['organizer', 'admin']);
+    if ('response' in auth) {
+      return auth.response;
     }
 
     const raw = await request.json().catch(() => ({}));
@@ -62,10 +48,10 @@ export async function POST(request: NextRequest) {
         name: parsed.data.name,
         date: parsed.data.date,
         status: parsed.data.status,
-        organizerId: user.id,
+        organizerId: auth.ctx.user.id,
         budget: parsed.data.budget ?? null,
       },
-      supabase
+      auth.ctx.supabase
     );
 
     if (!event) {
