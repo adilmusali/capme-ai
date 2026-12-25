@@ -3,30 +3,32 @@ import {
   fetchUploadsByEventId,
   fetchUploadsForEventIds,
 } from '@/lib/uploads-api';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { requireRole } from '@/lib/api-auth';
+import { isValidUuid } from '@/lib/upload-validation';
 import { jsonError } from '@/lib/api-response';
 
 /**
- * GET /api/uploads?eventId=... or ?eventIds=id1,id2,id3
- * List uploads for one or more events. Requires authenticated user.
- * RLS: organizers see only their events' uploads; admins see all.
+ * Lists uploads for one or more events (?eventId=... or ?eventIds=id1,id2).
+ * Restricted to active organizers (own events via RLS) and active admins.
  */
 export async function GET(request: NextRequest) {
   try {
-    const supabase = await createServerSupabaseClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      return jsonError('Unauthorized', 401);
+    const auth = await requireRole(['organizer', 'admin']);
+    if ('response' in auth) {
+      return auth.response;
     }
 
     const searchParams = request.nextUrl.searchParams;
     const eventId = searchParams.get('eventId');
     const eventIdsParam = searchParams.get('eventIds');
+    const limitParam = searchParams.get('limit');
+    const limit = limitParam !== null ? Number(limitParam) : undefined;
 
     if (eventId) {
-      const uploads = await fetchUploadsByEventId(eventId, supabase);
+      if (!isValidUuid(eventId)) {
+        return jsonError('Invalid eventId', 400);
+      }
+      const uploads = await fetchUploadsByEventId(eventId, auth.ctx.supabase, limit);
       return NextResponse.json(uploads);
     }
 
@@ -35,19 +37,20 @@ export async function GET(request: NextRequest) {
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
-      if (eventIds.length === 0) {
-        return jsonError('eventIds must be a non-empty comma-separated list', 400);
+      if (eventIds.length === 0 || eventIds.length > 100) {
+        return jsonError('eventIds must contain between 1 and 100 valid event IDs', 400);
       }
-      const uploads = await fetchUploadsForEventIds(eventIds, supabase);
+      if (!eventIds.every((id) => isValidUuid(id))) {
+        return jsonError('eventIds contains an invalid UUID', 400);
+      }
+      const uploads = await fetchUploadsForEventIds(eventIds, auth.ctx.supabase, limit);
       return NextResponse.json(uploads);
     }
 
     return jsonError('Provide query param eventId or eventIds', 400);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to fetch uploads';
     if (process.env.NODE_ENV === 'development') {
       console.error('GET /api/uploads error:', error);
-      return jsonError(message, 500);
     }
     return jsonError('Failed to fetch uploads', 500);
   }

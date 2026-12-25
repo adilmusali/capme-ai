@@ -1,38 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchClaims } from '@/lib/claims-api';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { requireRole } from '@/lib/api-auth';
+import { isValidUuid } from '@/lib/upload-validation';
 import { jsonError } from '@/lib/api-response';
 
 /**
- * List all claims. Admin only.
- * Query: eventId (optional), status (optional).
+ * Lists all claims with optional eventId/status filters. Admin only.
  */
 export async function GET(request: NextRequest) {
   try {
-    const supabase = await createServerSupabaseClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      return jsonError('Unauthorized', 401);
+    const auth = await requireRole(['admin']);
+    if ('response' in auth) {
+      return auth.response;
     }
 
-    const { data: profile } = await (supabase as any)
-      .from('profiles')
-      .select('role, status')
-      .eq('id', user.id)
-      .single();
+    const searchParams = request.nextUrl.searchParams;
+    const eventId = searchParams.get('eventId') || null;
+    const status = searchParams.get('status') || null;
+    const limitParam = searchParams.get('limit');
+    const limit = limitParam !== null ? Number(limitParam) : undefined;
 
-    if (!profile || profile.role !== 'admin' || profile.status !== 'active') {
-      return jsonError('Forbidden', 403);
+    if (eventId && !isValidUuid(eventId)) {
+      return jsonError('Invalid eventId', 400);
     }
 
-    const { searchParams } = new URL(request.url);
-    const eventId = searchParams.get('eventId') ?? undefined;
-    const status = searchParams.get('status') ?? undefined;
-
-    const claims = await fetchClaims(
-      { eventId: eventId || null, status: status || null },
-      supabase
-    );
+    const claims = await fetchClaims({ eventId, status, limit }, auth.ctx.supabase);
     return NextResponse.json(claims);
   } catch (err) {
     if (process.env.NODE_ENV === 'development') {

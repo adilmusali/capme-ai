@@ -1,38 +1,33 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchPaymentsForOrganizer } from '@/lib/payments-api';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { requireRole } from '@/lib/api-auth';
+import { isValidUuid } from '@/lib/upload-validation';
 import { jsonError } from '@/lib/api-response';
 
 /**
- * List payments for the current organizer's events only.
- * Query: eventId (optional), status (optional).
+ * Lists payments for the logged-in active organizer's events.
  */
 export async function GET(request: NextRequest) {
   try {
-    const supabase = await createServerSupabaseClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      return jsonError('Unauthorized', 401);
+    const auth = await requireRole(['organizer']);
+    if ('response' in auth) {
+      return auth.response;
     }
 
-    const { data: profile } = await (supabase as any)
-      .from('profiles')
-      .select('role, status')
-      .eq('id', user.id)
-      .single();
+    const searchParams = request.nextUrl.searchParams;
+    const eventId = searchParams.get('eventId') || null;
+    const status = searchParams.get('status') || null;
+    const limitParam = searchParams.get('limit');
+    const limit = limitParam !== null ? Number(limitParam) : undefined;
 
-    if (!profile || profile.role !== 'organizer' || profile.status !== 'active') {
-      return jsonError('Forbidden', 403);
+    if (eventId && !isValidUuid(eventId)) {
+      return jsonError('Invalid eventId', 400);
     }
-
-    const { searchParams } = new URL(request.url);
-    const eventId = searchParams.get('eventId') ?? undefined;
-    const status = searchParams.get('status') ?? undefined;
 
     const payments = await fetchPaymentsForOrganizer(
-      user.id,
-      { eventId: eventId || null, status: status || null },
-      supabase
+      auth.ctx.user.id,
+      { eventId, status, limit },
+      auth.ctx.supabase
     );
     return NextResponse.json(payments);
   } catch (err) {

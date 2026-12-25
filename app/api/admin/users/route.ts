@@ -1,23 +1,13 @@
-import { NextResponse } from 'next/server';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { requireRole } from '@/lib/api-auth';
 import { jsonError } from '@/lib/api-response';
 import type { AdminUser } from '@/lib/admin-users-storage';
+import type { Database } from '@/lib/supabase';
 
-interface ProfileRow {
-  id: string;
-  email: string | null;
-  full_name: string | null;
-  avatar_url: string | null;
-  role: string;
-  status: string;
-  created_at: string | null;
-  updated_at: string | null;
-}
-
-interface EventStatsRow {
-  organizer_id: string | null;
-  revenue: number | null;
-}
+type ProfileRow = Pick<
+  Database['public']['Tables']['profiles']['Row'],
+  'id' | 'email' | 'full_name' | 'avatar_url' | 'role' | 'status' | 'created_at' | 'updated_at'
+>;
 
 function mapProfileToAdminUser(
   profile: ProfileRow,
@@ -41,34 +31,26 @@ function mapProfileToAdminUser(
 }
 
 /**
- * List all users (profiles) with simple stats for admin.
- * Admin only.
+ * Lists user profiles with event counts for active admins (bounded to 500 rows max).
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const supabase = await createServerSupabaseClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      return jsonError('Unauthorized', 401);
+    const auth = await requireRole(['admin']);
+    if ('response' in auth) {
+      return auth.response;
     }
 
-    // Verify admin role
-    const { data: adminProfile } = await (supabase as any)
-      .from('profiles')
-      .select('role, status')
-      .eq('id', user.id)
-      .single();
+    const limitParam = request.nextUrl.searchParams.get('limit');
+    const parsedLimit = limitParam !== null ? Number(limitParam) : 200;
+    const limit = Number.isFinite(parsedLimit)
+      ? Math.min(Math.max(Math.floor(parsedLimit), 1), 500)
+      : 200;
 
-    if (!adminProfile || adminProfile.role !== 'admin' || adminProfile.status !== 'active') {
-      return jsonError('Forbidden', 403);
-    }
-
-    const { data: profiles, error: profilesError } = await (supabase as any)
+    const { data: profiles, error: profilesError } = await auth.ctx.supabase
       .from('profiles')
       .select('id, email, full_name, avatar_url, role, status, created_at, updated_at')
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .limit(limit);
 
     if (profilesError) {
       if (process.env.NODE_ENV === 'development') {
@@ -81,28 +63,24 @@ export async function GET() {
       return NextResponse.json([]);
     }
 
-    // Aggregate simple event stats per organizer_id (events created as organizer)
-    const { data: statsRows } = await (supabase as any)
+    const userIds = profiles.map((p) => p.id);
+    const { data: statsRows } = await auth.ctx.supabase
       .from('events_with_aggregates')
       .select('organizer_id')
-      .not('organizer_id', 'is', null);
+      .in('organizer_id', userIds);
 
     const statsMap = new Map<string, { event_count: number }>();
-    for (const row of (statsRows ?? []) as EventStatsRow[]) {
+    for (const row of statsRows ?? []) {
       if (!row.organizer_id) continue;
-      const id = row.organizer_id;
-      const existing = statsMap.get(id);
+      const existing = statsMap.get(row.organizer_id);
       if (existing) {
         existing.event_count += 1;
       } else {
-        statsMap.set(id, { event_count: 1 });
+        statsMap.set(row.organizer_id, { event_count: 1 });
       }
     }
 
-    const users: AdminUser[] = (profiles as ProfileRow[]).map((p) =>
-      mapProfileToAdminUser(p, statsMap)
-    );
-
+    const users: AdminUser[] = profiles.map((p) => mapProfileToAdminUser(p, statsMap));
     return NextResponse.json(users);
   } catch (err) {
     if (process.env.NODE_ENV === 'development') {
@@ -111,4 +89,3 @@ export async function GET() {
     return jsonError('Failed to fetch users', 500);
   }
 }
-

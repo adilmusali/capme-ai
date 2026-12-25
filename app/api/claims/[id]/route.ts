@@ -1,60 +1,58 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { fetchClaimById, updateClaimStatus } from '@/lib/claims-api';
 import { fetchEventFromSupabase } from '@/lib/events-api';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { requireRole } from '@/lib/api-auth';
+import { isValidUuid } from '@/lib/upload-validation';
 import { jsonError } from '@/lib/api-response';
 
-const ALLOWED_STATUSES = ['approved', 'rejected', 'paid'] as const;
+/** Only manual approval or rejection is allowed here; paid/refunded comes from Stripe webhooks. */
+const updateClaimStatusSchema = z.object({
+  status: z.enum(['approved', 'rejected']),
+});
 
 /**
- * Update a claim's status. Allowed if current user is admin or organizer of the claim's event.
- * Body: { status: "approved" | "rejected" | "paid" }
+ * Updates a claim's review status (approved or rejected).
+ * Allowed only for active admins or the active organizer who owns the claim's event.
  */
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  if (!id) {
-    return jsonError('Claim id required', 400);
+  if (!isValidUuid(id)) {
+    return jsonError('Invalid claim id', 400);
   }
 
   try {
-    const body = await request.json().catch(() => ({}));
-    const status = typeof body.status === 'string' ? body.status : '';
-    if (!ALLOWED_STATUSES.includes(status as (typeof ALLOWED_STATUSES)[number])) {
-      return jsonError('Invalid status', 400);
+    const auth = await requireRole(['organizer', 'admin']);
+    if ('response' in auth) {
+      return auth.response;
     }
 
-    const supabase = await createServerSupabaseClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      return jsonError('Unauthorized', 401);
+    const raw = await request.json().catch(() => ({}));
+    const parsed = updateClaimStatusSchema.safeParse(raw);
+    if (!parsed.success) {
+      return jsonError('Invalid status. Allowed values: approved, rejected.', 400);
     }
 
-    const claim = await fetchClaimById(id, supabase);
+    const claim = await fetchClaimById(id, auth.ctx.supabase);
     if (!claim) {
       return jsonError('Claim not found', 404);
     }
 
-    const event = await fetchEventFromSupabase(claim.eventId);
+    const event = await fetchEventFromSupabase(claim.eventId, auth.ctx.supabase);
     if (!event) {
       return jsonError('Event not found', 404);
     }
 
-    const { data: profile } = await (supabase as any)
-      .from('profiles')
-      .select('role, status')
-      .eq('id', user.id)
-      .single();
-
-    const isAdmin = profile?.role === 'admin' && profile?.status === 'active';
-    const isOrganizer = event.organizerId === user.id;
-    if (!isAdmin && !isOrganizer) {
+    const isAdmin = auth.ctx.profile.role === 'admin';
+    const isOwner = event.organizerId === auth.ctx.user.id;
+    if (!isAdmin && !isOwner) {
       return jsonError('Forbidden', 403);
     }
 
-    const updated = await updateClaimStatus(id, status as 'approved' | 'rejected' | 'paid', supabase);
+    const updated = await updateClaimStatus(id, parsed.data.status, auth.ctx.supabase);
     if (!updated) {
       return jsonError('Failed to update claim', 500);
     }

@@ -1,7 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { supabase } from '@/lib/supabase';
+import { supabase, type Database } from '@/lib/supabase';
 import type { Payment, PaymentStatus, PaymentType } from '@/lib/types';
-import type { Database } from '@/lib/supabase';
 
 const PAYMENT_STATUSES = [
   'pending',
@@ -14,16 +13,26 @@ const PAYMENT_STATUSES = [
 ] as const;
 
 function toPaymentStatus(s: string | null | undefined): PaymentStatus {
-  return PAYMENT_STATUSES.includes(s as any) ? (s as PaymentStatus) : 'pending';
+  return PAYMENT_STATUSES.includes(s as PaymentStatus) ? (s as PaymentStatus) : 'pending';
 }
 
 const PAYMENT_TYPES = ['one_time', 'subscription'] as const;
 function toPaymentType(s: string | null | undefined): PaymentType {
-  return PAYMENT_TYPES.includes(s as any) ? (s as PaymentType) : 'one_time';
+  return PAYMENT_TYPES.includes(s as PaymentType) ? (s as PaymentType) : 'one_time';
 }
 
 type PaymentRow = Database['public']['Tables']['payments']['Row'];
 type PaymentRowWithEvent = PaymentRow & { events?: { name: string } | null };
+
+const PAYMENT_SELECT =
+  'id, claim_id, event_id, amount, stripe_id, stripe_payment_intent_id, stripe_charge_id, stripe_subscription_id, stripe_customer_id, status, payment_type, currency, user_email, created_at, events(name)' as const;
+
+function clampPaymentsLimit(limit?: number): number {
+  if (typeof limit === 'number' && Number.isFinite(limit)) {
+    return Math.min(Math.max(Math.floor(limit), 1), 500);
+  }
+  return 200;
+}
 
 export function mapRowToPayment(row: PaymentRowWithEvent, eventName?: string | null): Payment {
   return {
@@ -48,10 +57,12 @@ export function mapRowToPayment(row: PaymentRowWithEvent, eventName?: string | n
 export interface PaymentsFilters {
   eventId?: string | null;
   status?: string | null;
+  limit?: number;
 }
 
 /**
- * Fetch payments for events owned by the given organizer.
+ * Fetches payments for events owned by the given organizer.
+ * Returns an empty list if the requested eventId is not owned by this organizer.
  */
 export async function fetchPaymentsForOrganizer(
   organizerId: string,
@@ -60,7 +71,7 @@ export async function fetchPaymentsForOrganizer(
 ): Promise<Payment[]> {
   const db = client ?? supabase;
 
-  const { data: eventRows, error: eventsError } = await (db as any)
+  const { data: eventRows, error: eventsError } = await db
     .from('events')
     .select('id')
     .eq('organizer_id', organizerId);
@@ -69,15 +80,20 @@ export async function fetchPaymentsForOrganizer(
     return [];
   }
 
-  const eventIds = eventRows.map((r: { id: string }) => r.id);
+  const eventIds = eventRows.map((r) => r.id);
 
-  let query = (db as any)
+  if (filters.eventId && !eventIds.includes(filters.eventId)) {
+    return [];
+  }
+
+  let query = db
     .from('payments')
-    .select('id, claim_id, event_id, amount, stripe_id, stripe_payment_intent_id, stripe_charge_id, stripe_subscription_id, stripe_customer_id, status, payment_type, currency, user_email, created_at, events(name)')
+    .select(PAYMENT_SELECT)
     .in('event_id', eventIds)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .limit(clampPaymentsLimit(filters.limit));
 
-  if (filters.eventId && eventIds.includes(filters.eventId)) {
+  if (filters.eventId) {
     query = query.eq('event_id', filters.eventId);
   }
   if (filters.status) {
@@ -93,29 +109,29 @@ export async function fetchPaymentsForOrganizer(
     return [];
   }
 
-  return (data ?? []).map((row: PaymentRowWithEvent) => mapRowToPayment(row));
+  return ((data ?? []) as unknown as PaymentRowWithEvent[]).map((row) => mapRowToPayment(row));
 }
 
 /**
- * Fetch a single payment by id (for refund validation). Returns null if not found.
+ * Fetches a single payment by ID (used when validating refunds).
  */
 export async function fetchPaymentById(
   paymentId: string,
   client?: SupabaseClient<Database>
 ): Promise<Payment | null> {
   const db = client ?? supabase;
-  const { data, error } = await (db as any)
+  const { data, error } = await db
     .from('payments')
-    .select('id, claim_id, event_id, amount, stripe_id, stripe_payment_intent_id, stripe_charge_id, stripe_subscription_id, stripe_customer_id, status, payment_type, currency, user_email, created_at, events(name)')
+    .select(PAYMENT_SELECT)
     .eq('id', paymentId)
     .single();
 
   if (error || !data) return null;
-  return mapRowToPayment(data as PaymentRowWithEvent);
+  return mapRowToPayment(data as unknown as PaymentRowWithEvent);
 }
 
 /**
- * Fetch all payments (admin). Optional filters by eventId and status.
+ * Fetches payments for admins with optional event/status filters and a bounded row limit.
  */
 export async function fetchPayments(
   filters: PaymentsFilters = {},
@@ -123,10 +139,11 @@ export async function fetchPayments(
 ): Promise<Payment[]> {
   const db = client ?? supabase;
 
-  let query = (db as any)
+  let query = db
     .from('payments')
-    .select('id, claim_id, event_id, amount, stripe_id, stripe_payment_intent_id, stripe_charge_id, stripe_subscription_id, stripe_customer_id, status, payment_type, currency, user_email, created_at, events(name)')
-    .order('created_at', { ascending: false });
+    .select(PAYMENT_SELECT)
+    .order('created_at', { ascending: false })
+    .limit(clampPaymentsLimit(filters.limit));
 
   if (filters.eventId) {
     query = query.eq('event_id', filters.eventId);
@@ -144,5 +161,5 @@ export async function fetchPayments(
     return [];
   }
 
-  return (data ?? []).map((row: PaymentRowWithEvent) => mapRowToPayment(row));
+  return ((data ?? []) as unknown as PaymentRowWithEvent[]).map((row) => mapRowToPayment(row));
 }

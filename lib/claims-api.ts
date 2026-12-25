@@ -1,7 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { supabase } from '@/lib/supabase';
+import { supabase, type Database } from '@/lib/supabase';
 import type { Claim } from '@/lib/types';
-import type { Database } from '@/lib/supabase';
 
 const CLAIM_STATUSES = ['pending', 'approved', 'rejected', 'paid', 'refunded'] as const;
 export type ClaimStatus = (typeof CLAIM_STATUSES)[number];
@@ -10,22 +9,27 @@ function toClaimStatus(s: string | null | undefined): Claim['status'] {
   return CLAIM_STATUSES.includes(s as ClaimStatus) ? (s as Claim['status']) : 'pending';
 }
 
-/** Fixed amount for display when DB has no amount column */
+/** Fixed display amount used when the claims table does not store a per-claim amount. */
 const DEFAULT_CLAIM_AMOUNT = 3.99;
 
 type ClaimRow = Database['public']['Tables']['claims']['Row'];
-
-/** Row with optional joined event name (from select with events relation) */
 type ClaimRowWithEvent = ClaimRow & { events?: { name: string } | null };
 
-/**
- * Map Supabase claims row to app Claim type.
- * eventName can be passed when not joining events table.
- */
+const CLAIM_SELECT =
+  'id, event_id, selfie_url, matched_media_ids, payment_status, user_email, created_at, events(name)' as const;
+
+function clampClaimsLimit(limit?: number): number {
+  if (typeof limit === 'number' && Number.isFinite(limit)) {
+    return Math.min(Math.max(Math.floor(limit), 1), 500);
+  }
+  return 200;
+}
+
+/** Maps a database claim row to the app Claim shape. */
 export function mapRowToClaim(row: ClaimRowWithEvent, eventName?: string | null): Claim {
   const ids = row.matched_media_ids;
   const matchCount = Array.isArray(ids) ? ids.length : 0;
-  const eventNameResolved = eventName ?? (row as ClaimRowWithEvent).events?.name ?? '';
+  const eventNameResolved = eventName ?? row.events?.name ?? '';
   return {
     id: row.id,
     eventId: row.event_id,
@@ -42,21 +46,22 @@ export function mapRowToClaim(row: ClaimRowWithEvent, eventName?: string | null)
 export interface ClaimsFilters {
   eventId?: string | null;
   status?: string | null;
+  limit?: number;
 }
 
 /**
- * Fetch all claims (for admin). Optional filters by eventId and status.
- * Joins events to get event name. Order by created_at desc.
+ * Fetches claims for admins with optional event/status filters and a bounded row limit.
  */
 export async function fetchClaims(
   filters: ClaimsFilters = {},
   client?: SupabaseClient<Database>
 ): Promise<Claim[]> {
   const db = client ?? supabase;
-  let query = (db as any)
+  let query = db
     .from('claims')
-    .select('id, event_id, selfie_url, matched_media_ids, payment_status, user_email, created_at, events(name)')
-    .order('created_at', { ascending: false });
+    .select(CLAIM_SELECT)
+    .order('created_at', { ascending: false })
+    .limit(clampClaimsLimit(filters.limit));
 
   if (filters.eventId) {
     query = query.eq('event_id', filters.eventId);
@@ -74,12 +79,11 @@ export async function fetchClaims(
     return [];
   }
 
-  return (data ?? []).map((row: ClaimRowWithEvent) => mapRowToClaim(row));
+  return ((data ?? []) as unknown as ClaimRowWithEvent[]).map((row) => mapRowToClaim(row));
 }
 
 /**
- * Fetch claims for events owned by the given organizer.
- * Optional filters by eventId and status.
+ * Fetches claims for events owned by the given organizer.
  */
 export async function fetchClaimsForOrganizer(
   organizerId: string,
@@ -88,7 +92,7 @@ export async function fetchClaimsForOrganizer(
 ): Promise<Claim[]> {
   const db = client ?? supabase;
 
-  const { data: eventRows, error: eventsError } = await (db as any)
+  const { data: eventRows, error: eventsError } = await db
     .from('events')
     .select('id')
     .eq('organizer_id', organizerId);
@@ -97,16 +101,20 @@ export async function fetchClaimsForOrganizer(
     return [];
   }
 
-  const eventIds = eventRows.map((r: { id: string }) => r.id);
+  const eventIds = eventRows.map((r) => r.id);
 
-  let query = (db as any)
+  if (filters.eventId && !eventIds.includes(filters.eventId)) {
+    return [];
+  }
+
+  let query = db
     .from('claims')
-    .select('id, event_id, selfie_url, matched_media_ids, payment_status, user_email, created_at, events(name)')
+    .select(CLAIM_SELECT)
     .in('event_id', eventIds)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .limit(clampClaimsLimit(filters.limit));
 
   if (filters.eventId) {
-    if (!eventIds.includes(filters.eventId)) return [];
     query = query.eq('event_id', filters.eventId);
   }
   if (filters.status) {
@@ -122,29 +130,29 @@ export async function fetchClaimsForOrganizer(
     return [];
   }
 
-  return (data ?? []).map((row: ClaimRowWithEvent) => mapRowToClaim(row));
+  return ((data ?? []) as unknown as ClaimRowWithEvent[]).map((row) => mapRowToClaim(row));
 }
 
 /**
- * Fetch a single claim by id with event name.
+ * Fetches a single claim by ID with its event name.
  */
 export async function fetchClaimById(
   id: string,
   client?: SupabaseClient<Database>
 ): Promise<Claim | null> {
   const db = client ?? supabase;
-  const { data, error } = await (db as any)
+  const { data, error } = await db
     .from('claims')
-    .select('id, event_id, selfie_url, matched_media_ids, payment_status, user_email, created_at, events(name)')
+    .select(CLAIM_SELECT)
     .eq('id', id)
     .single();
 
   if (error || !data) return null;
-  return mapRowToClaim(data as ClaimRowWithEvent);
+  return mapRowToClaim(data as unknown as ClaimRowWithEvent);
 }
 
 /**
- * Update a claim's payment_status. Allowed values: pending, approved, rejected, paid.
+ * Updates a claim's payment_status column.
  */
 export async function updateClaimStatus(
   id: string,
@@ -154,11 +162,11 @@ export async function updateClaimStatus(
   const db = client ?? supabase;
   if (!CLAIM_STATUSES.includes(status)) return null;
 
-  const { data, error } = await (db as any)
+  const { data, error } = await db
     .from('claims')
     .update({ payment_status: status })
     .eq('id', id)
-    .select('id, event_id, selfie_url, matched_media_ids, payment_status, user_email, created_at, events(name)')
+    .select(CLAIM_SELECT)
     .single();
 
   if (error) {
@@ -167,5 +175,5 @@ export async function updateClaimStatus(
     }
     return null;
   }
-  return data ? mapRowToClaim(data as ClaimRowWithEvent) : null;
+  return data ? mapRowToClaim(data as unknown as ClaimRowWithEvent) : null;
 }

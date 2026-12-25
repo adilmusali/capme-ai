@@ -1,21 +1,29 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { fetchEventsByOrganizerId } from '@/lib/events-api';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { requireRole } from '@/lib/api-auth';
 import { jsonError } from '@/lib/api-response';
 
 /**
- * List events for the current organizer only (organizer_id = auth.uid()).
- * Requires authenticated user.
+ * Lists events owned by the logged-in active organizer.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const supabase = await createServerSupabaseClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      return jsonError('Unauthorized', 401);
+    const auth = await requireRole(['organizer']);
+    if ('response' in auth) {
+      return auth.response;
     }
 
-    const events = await fetchEventsByOrganizerId(user.id, supabase);
+    const searchParams = request.nextUrl.searchParams;
+    const limitParam = searchParams.get('limit');
+    const offsetParam = searchParams.get('offset');
+    const limit = limitParam !== null ? Number(limitParam) : undefined;
+    const offset = offsetParam !== null ? Number(offsetParam) : undefined;
+
+    const events = await fetchEventsByOrganizerId(
+      auth.ctx.user.id,
+      auth.ctx.supabase,
+      { limit, offset }
+    );
     return NextResponse.json(events);
   } catch (error) {
     if (process.env.NODE_ENV === 'development') {
