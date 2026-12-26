@@ -289,7 +289,7 @@ export default function Home() {
               Ready to Find Your Photos?
             </h2>
             <p className="text-xl mb-8 opacity-90">
-              Join thousands of users who've already discovered their event memories
+              Join thousands of users who&apos;ve already discovered their event memories
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Link href="/find-photos">

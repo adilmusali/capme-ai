@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { User, Bell, Palette, Shield, Save, Upload, Image as ImageIcon } from 'lucide-react';
+import { User, Bell, Palette, Shield, Upload, Image as ImageIcon } from 'lucide-react';
 import { OrganizerLayout } from '@/components/organizer-layout';
 import { toast } from 'sonner';
 

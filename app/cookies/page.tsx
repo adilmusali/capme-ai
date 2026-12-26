@@ -206,7 +206,7 @@ export default function CookiesPage() {
                     <div>
                       <h4 className="font-medium mb-2">Our Cookie Banner:</h4>
                       <ul className="list-disc pl-6 text-gray-600 dark:text-gray-300 space-y-1">
-                        <li>When you first visit our site, you'll see a cookie consent banner</li>
+                        <li>When you first visit our site, you&apos;ll see a cookie consent banner</li>
                         <li>You can choose which types of cookies to accept</li>
                         <li>You can change your preferences at any time through our cookie settings</li>
                       </ul>
@@ -217,7 +217,7 @@ export default function CookiesPage() {
                 <section>
                   <h3 className="text-xl font-semibold mb-4">6. Browser-Specific Instructions</h3>
                   <p className="text-gray-600 dark:text-gray-300 leading-relaxed mb-4">
-                    Here's how to manage cookies in popular browsers:
+                    Here&apos;s how to manage cookies in popular browsers:
                   </p>
                   
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

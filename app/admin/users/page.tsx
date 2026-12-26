@@ -186,7 +186,7 @@ export default function UsersPage() {
     })();
   };
 
-  const handleDeleteUser = (user: AdminUser) => {
+  const handleDeleteUser = (_user: AdminUser) => {
     toast.error(
       'Deleting users from this page is not supported. You can deactivate them instead by changing their status.'
     );

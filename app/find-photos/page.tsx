@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -19,7 +19,6 @@ import {
   ChevronLeft,
   ChevronRight
 } from 'lucide-react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -189,25 +188,25 @@ export default function FindPhotosPage() {
     simulateSearch();
   };
 
-  const closeLightbox = () => {
+  const closeLightbox = useCallback(() => {
     setActiveIndex(null);
-  };
+  }, []);
 
-  const showNext = () => {
-    if (!matches.length || activeIndex === null) return;
+  const showNext = useCallback(() => {
+    if (!matches.length) return;
     setActiveIndex((prev) => {
       if (prev === null) return prev;
       return (prev + 1) % matches.length;
     });
-  };
+  }, [matches.length]);
 
-  const showPrevious = () => {
-    if (!matches.length || activeIndex === null) return;
+  const showPrevious = useCallback(() => {
+    if (!matches.length) return;
     setActiveIndex((prev) => {
       if (prev === null) return prev;
       return (prev - 1 + matches.length) % matches.length;
     });
-  };
+  }, [matches.length]);
 
   useEffect(() => {
     if (activeIndex === null) return;
@@ -229,7 +228,7 @@ export default function FindPhotosPage() {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [activeIndex, matches.length]);
+  }, [activeIndex, closeLightbox, showNext, showPrevious]);
 
   const handlePurchase = () => {
     const eventName = events.find(e => e.id === selectedEvent)?.name || 'Unknown Event';
@@ -312,6 +311,7 @@ export default function FindPhotosPage() {
                               key={e.id}
                               type="button"
                               role="option"
+                              aria-selected={selectedEvent === e.id}
                               onMouseDown={(ev) => ev.preventDefault()}
                               onClick={() => selectEvent(e)}
                               className="flex w-full items-start justify-between gap-3 px-3 py-2.5 text-left hover:bg-muted/70 focus:bg-muted/70 focus:outline-none"

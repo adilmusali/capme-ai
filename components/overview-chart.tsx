@@ -38,7 +38,7 @@ export function OverviewChart({ events }: OverviewChartProps) {
     }
     const keys = Object.keys(byMonth).sort();
     return keys.map((k) => {
-      const [year, month] = k.split('-').map(Number);
+      const [, month] = k.split('-').map(Number);
       return {
         name: MONTHS[month],
         revenue: Math.round(byMonth[k].revenue),

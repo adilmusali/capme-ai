@@ -65,8 +65,8 @@ export function GenerateQRModal() {
       ...MOCK_EVENTS.filter((m) => !created.some((c) => c.id === m.id)),
     ];
     setEvents(merged);
-    if (merged.length > 0 && !selectedId) {
-      setSelectedId(merged[0].id);
+    if (merged.length > 0) {
+      setSelectedId((prev) => prev || merged[0].id);
     }
   }, [generateQROpen]); // re-fetch when modal opens
 

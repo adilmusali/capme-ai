@@ -19,7 +19,7 @@ export interface FaceMatch {
 }
 
 // Simulate face detection from image
-export async function detectFaces(imageUrl: string): Promise<FaceVector[]> {
+export async function detectFaces(_imageUrl: string): Promise<FaceVector[]> {
   // Simulate processing time
   await new Promise(resolve => setTimeout(resolve, 1000));
   
@@ -39,7 +39,7 @@ export async function detectFaces(imageUrl: string): Promise<FaceVector[]> {
 }
 
 // Calculate cosine similarity between two vectors
-function cosineSimilarity(vecA: number[], vecB: number[]): number {
+export function cosineSimilarity(vecA: number[], vecB: number[]): number {
   if (vecA.length !== vecB.length) return 0;
   
   let dotProduct = 0;
@@ -88,7 +88,7 @@ export async function findMatches(
 }
 
 // Generate face embedding from selfie
-export async function generateEmbedding(selfieUrl: string): Promise<number[]> {
+export async function generateEmbedding(_selfieUrl: string): Promise<number[]> {
   // Simulate embedding generation
   await new Promise(resolve => setTimeout(resolve, 800));
   

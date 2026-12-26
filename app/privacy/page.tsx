@@ -77,7 +77,7 @@ export default function PrivacyPage() {
                 <Eye className="w-12 h-12 mx-auto mb-4 text-blue-500" />
                 <h3 className="font-semibold mb-2">No Tracking</h3>
                 <p className="text-sm text-gray-600 dark:text-gray-300">
-                  We don't track users or sell personal data to third parties
+                  We don&apos;t track users or sell personal data to third parties
                 </p>
               </CardContent>
             </Card>
@@ -225,7 +225,7 @@ export default function PrivacyPage() {
                 </section>
 
                 <section>
-                  <h3 className="text-xl font-semibold mb-4">9. Children's Privacy</h3>
+                  <h3 className="text-xl font-semibold mb-4">9. Children&apos;s Privacy</h3>
                   <p className="text-gray-600 dark:text-gray-300 leading-relaxed">
                     Our Service is not intended for children under 13 years of age. We do not knowingly collect personal information from children under 13. If you are a parent or guardian and believe your child has provided us with personal information, please contact us.
                   </p>
@@ -234,7 +234,7 @@ export default function PrivacyPage() {
                 <section>
                   <h3 className="text-xl font-semibold mb-4">10. Changes to This Privacy Policy</h3>
                   <p className="text-gray-600 dark:text-gray-300 leading-relaxed">
-                    We may update this Privacy Policy from time to time. We will notify you of any changes by posting the new Privacy Policy on this page and updating the "Last updated" date. We encourage you to review this Privacy Policy periodically.
+                    We may update this Privacy Policy from time to time. We will notify you of any changes by posting the new Privacy Policy on this page and updating the &quot;Last updated&quot; date. We encourage you to review this Privacy Policy periodically.
                   </p>
                 </section>
 

@@ -15,7 +15,6 @@ import {
   Star,
   AlertCircle,
   Plus,
-  Upload,
   QrCode,
   BarChart3,
   CreditCard,
@@ -92,17 +91,15 @@ export default function OrganizerDashboard() {
   const photoDownloads = useMemo(() => succeededPayments.length, [succeededPayments]);
   const activeEvents = useMemo(() => events.filter((e) => e.status === 'active').length, [events]);
   const pendingClaims = useMemo(() => claims.filter((c) => c.status === 'pending').length, [claims]);
-  const now = new Date();
-  const thisMonthRevenue = useMemo(
-    () =>
-      succeededPayments
-        .filter((p) => {
-          const t = new Date(p.createdAt);
-          return t.getFullYear() === now.getFullYear() && t.getMonth() === now.getMonth();
-        })
-        .reduce((s, p) => s + p.amount, 0),
-    [succeededPayments]
-  );
+  const thisMonthRevenue = useMemo(() => {
+    const now = new Date();
+    return succeededPayments
+      .filter((p) => {
+        const t = new Date(p.createdAt);
+        return t.getFullYear() === now.getFullYear() && t.getMonth() === now.getMonth();
+      })
+      .reduce((s, p) => s + p.amount, 0);
+  }, [succeededPayments]);
   const totalClaimsForRate = claims.length;
   const approvedOrPaidClaims = claims.filter((c) => c.status === 'approved' || c.status === 'paid').length;
   const successRate =

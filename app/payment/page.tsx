@@ -252,7 +252,7 @@ function PaymentPageInner() {
 
                 {/* Package Contents */}
                 <div>
-                  <h4 className="font-medium mb-3">What's Included:</h4>
+                  <h4 className="font-medium mb-3">What&apos;s Included:</h4>
                   <ul className="space-y-2 text-sm">
                     <li className="flex items-center gap-2">
                       <CheckCircle className="w-4 h-4 text-green-500" />

@@ -2,14 +2,7 @@
 
 import { Badge } from '@/components/ui/badge';
 import type { LucideIcon } from 'lucide-react';
-import {
-  Upload,
-  Download,
-  CreditCard,
-  Eye,
-  Users,
-  Calendar,
-} from 'lucide-react';
+import { Upload } from 'lucide-react';
 
 export interface ActivityItem {
   id: string;

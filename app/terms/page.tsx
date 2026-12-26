@@ -6,8 +6,7 @@ import {
   Camera, 
   ArrowLeft,
   Shield,
-  FileText,
-  Calendar
+  FileText
 } from 'lucide-react';
 import Link from 'next/link';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -66,7 +65,7 @@ export default function TermsPage() {
                 <section>
                   <h3 className="text-xl font-semibold mb-4">1. Acceptance of Terms</h3>
                   <p className="text-gray-600 dark:text-gray-300 leading-relaxed">
-                    By accessing and using the Capme.ai platform ("Service"), you accept and agree to be bound by the terms and provision of this agreement. If you do not agree to abide by the above, please do not use this service.
+                    By accessing and using the Capme.ai platform (&quot;Service&quot;), you accept and agree to be bound by the terms and provision of this agreement. If you do not agree to abide by the above, please do not use this service.
                   </p>
                 </section>
 
