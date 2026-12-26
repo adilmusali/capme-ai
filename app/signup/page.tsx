@@ -252,7 +252,7 @@ export default function SignupPage() {
                   <Checkbox
                     id="terms"
                     checked={agreeToTerms}
-                    onCheckedChange={setAgreeToTerms}
+                    onCheckedChange={(checked) => setAgreeToTerms(checked === true)}
                   />
                   <label htmlFor="terms" className="text-sm text-gray-600 dark:text-gray-300">
                     I agree to the{' '}
