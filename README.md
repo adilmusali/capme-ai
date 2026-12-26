@@ -70,10 +70,18 @@ docs/          # Architecture and rollout notes
 | Command | Description |
 |---------|-------------|
 | `npm run dev` | Start dev server |
-| `npm run build` | Production build |
+| `npm run build` | Production build (enforces TypeScript and ESLint checks) |
 | `npm run start` | Start production server |
 | `npm run lint` | Run ESLint |
+| `npm run typecheck` | Run strict TypeScript check (`tsc --noEmit`) |
 | `npm run test` | Run Jest tests |
+| `npm run test:coverage` | Run Jest tests with coverage thresholds |
+| `npm run db:types` | Regenerate Supabase TypeScript definitions from local schema |
+
+## CI & Health Checks
+
+- **GitHub Actions (`.github/workflows/ci.yml`):** Automatically runs `npm ci`, `npm run typecheck`, `npx next lint --max-warnings 0`, `npm run test:coverage -- --ci`, a production `npm audit` report, and `npm run build` on every push and pull request targeting `main`.
+- **Operational Health (`GET /api/health`):** Returns HTTP `200` with `{ status: "ok", checks: { env: "ok", database: "ok" } }` when required environment variables and Supabase connectivity are healthy (`503` when degraded).
 
 ## Docs
 

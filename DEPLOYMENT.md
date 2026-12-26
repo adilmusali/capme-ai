@@ -4,9 +4,13 @@ This project is a **Next.js 14 (App Router)** app using **Supabase** (Auth/Postg
 
 ## Pre-deploy checklist
 
+- **CI gates green**: Confirm `.github/workflows/ci.yml` passes (`typecheck`, `lint`, `test:coverage`, and `build`).
 - **Apply Supabase migrations**: run/apply SQL in `[supabase/migrations/](supabase/migrations)` to the Supabase project you will use.
 - **Do a production build** locally at least once:
-  - `npm install`
+  - `npm ci`
+  - `npm run typecheck`
+  - `npx next lint --max-warnings 0`
+  - `npm run test:coverage`
   - `npm run build`
 - **Never commit secrets**: put real values in `.env.local` locally and in Vercel Environment Variables for deployment.
 
@@ -45,6 +49,14 @@ Optional (enable later when you wire webhooks):
 5. Deploy.
 
 ## Post-deploy verification (quick smoke test)
+
+### Health endpoint
+
+- Request `GET https://<your-domain>/api/health`
+- Confirm HTTP `200` with `Cache-Control: no-store` and JSON payload:
+  - `"status": "ok"`
+  - `"checks": { "env": "ok", "database": "ok" }`
+- A `503` (`"status": "degraded"`) indicates missing/invalid environment variables or unreachable Supabase connectivity.
 
 ### Auth gating
 
