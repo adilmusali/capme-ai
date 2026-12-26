@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase, type Database, type PublicEventRpcRow } from '@/lib/supabase';
+import { logger } from '@/lib/logger';
 import type { Event, PublicEvent } from '@/lib/types';
 
 const EVENT_STATUSES = ['active', 'completed', 'draft'] as const;
@@ -119,7 +120,7 @@ export async function fetchPublicEvents(
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.warn('Supabase get_public_events error:', error.message);
+      logger.warn('Supabase get_public_events error', { error: error.message });
     }
     return [];
   }
@@ -162,7 +163,7 @@ export async function fetchAllEventsForAdmin(
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.warn('Supabase fetchAllEventsForAdmin (view) error:', error.message);
+      logger.warn('Supabase fetchAllEventsForAdmin error', { error: error.message });
     }
     return fetchEventsFromEventsTable(client, { limit, offset });
   }
@@ -201,7 +202,7 @@ export async function fetchEventFromSupabase(
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.warn('Supabase fetchEvent (view) error:', error.message);
+      logger.warn('Supabase fetchEvent error', { error: error.message });
     }
     return fetchEventFromEventsTable(id, db);
   }
@@ -247,7 +248,7 @@ export async function insertEventIntoSupabase(
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.warn('Supabase insertEvent error:', error.message);
+      logger.warn('Supabase insertEvent error', { error: error.message });
     }
     return null;
   }
@@ -274,7 +275,7 @@ export async function fetchEventsByOrganizerId(
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.warn('Supabase fetchEventsByOrganizerId (view) error:', error.message);
+      logger.warn('Supabase fetchEventsByOrganizerId error', { error: error.message });
     }
     return fetchEventsByOrganizerIdFromTable(organizerId, db, { limit, offset });
   }
@@ -345,7 +346,7 @@ export async function updateEventInSupabase(
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.warn('Supabase updateEvent error:', error.message);
+      logger.warn('Supabase updateEvent error', { error: error.message });
     }
     return null;
   }
@@ -368,7 +369,7 @@ export async function setEventUploadPasscodeHash(
       .eq('event_id', eventId);
     if (error) {
       if (process.env.NODE_ENV === 'development') {
-        console.warn('Supabase delete event upload secret error:', error.message);
+        logger.warn('Supabase delete event upload secret error', { error: error.message });
       }
       return false;
     }
@@ -388,7 +389,7 @@ export async function setEventUploadPasscodeHash(
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.warn('Supabase upsert event upload secret error:', error.message);
+      logger.warn('Supabase upsert event upload secret error', { error: error.message });
     }
     return false;
   }

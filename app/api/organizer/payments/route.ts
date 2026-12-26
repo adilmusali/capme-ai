@@ -3,6 +3,7 @@ import { fetchPaymentsForOrganizer } from '@/lib/payments-api';
 import { requireRole } from '@/lib/api-auth';
 import { isValidUuid } from '@/lib/upload-validation';
 import { jsonError } from '@/lib/api-response';
+import { logger } from '@/lib/logger';
 
 /**
  * Lists payments for the logged-in active organizer's events.
@@ -32,7 +33,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(payments);
   } catch (err) {
     if (process.env.NODE_ENV === 'development') {
-      console.error('GET /api/organizer/payments error:', err);
+      logger.error('Organizer payments fetch failed', {
+      route: 'GET /api/organizer/payments',
+      error: err,
+    });
     }
     return jsonError('Failed to fetch payments', 500);
   }

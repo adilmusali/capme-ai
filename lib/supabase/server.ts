@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { getPublicSupabaseEnv, getServiceRoleSupabaseEnv } from '@/lib/env';
 import type { Database } from '@/lib/supabase';
 
 /**
@@ -9,14 +10,8 @@ import type { Database } from '@/lib/supabase';
  */
 export async function createServerSupabaseClient() {
   const cookieStore = await cookies();
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
-  if (!url || !key) {
-    throw new Error(
-      'Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY. Set them in your environment.'
-    );
-  }
-  return createServerClient<Database>(url, key, {
+  const { url, anonKey } = getPublicSupabaseEnv();
+  return createServerClient<Database>(url, anonKey, {
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -40,12 +35,6 @@ export async function createServerSupabaseClient() {
  * Never expose this key or use in client components.
  */
 export function createServiceRoleClient(): ReturnType<typeof createClient<Database>> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
-  if (!url || !key) {
-    throw new Error(
-      'Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY. Set them in your environment.'
-    );
-  }
-  return createClient<Database>(url, key);
+  const { url, serviceRoleKey } = getServiceRoleSupabaseEnv();
+  return createClient<Database>(url, serviceRoleKey);
 }

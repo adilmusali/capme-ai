@@ -4,6 +4,7 @@ import { getOrCreateStripeCustomer } from '@/lib/stripe-customer';
 import { fetchSubscriptionByUserId } from '@/lib/subscriptions-api';
 import { requireActiveUser } from '@/lib/api-auth';
 import { jsonError } from '@/lib/api-response';
+import { logger } from '@/lib/logger';
 
 /**
  * Creates a Stripe Checkout Session for a new subscription.
@@ -51,7 +52,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ url: session.url });
   } catch (err) {
     if (process.env.NODE_ENV === 'development') {
-      console.error('POST /api/subscriptions/create error:', err);
+      logger.error('Subscription checkout creation failed', {
+      route: 'POST /api/subscriptions/create',
+      error: err,
+    });
     }
     return jsonError('Failed to create checkout', 500);
   }

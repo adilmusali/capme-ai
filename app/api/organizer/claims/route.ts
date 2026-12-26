@@ -3,6 +3,7 @@ import { fetchClaimsForOrganizer } from '@/lib/claims-api';
 import { requireRole } from '@/lib/api-auth';
 import { isValidUuid } from '@/lib/upload-validation';
 import { jsonError } from '@/lib/api-response';
+import { logger } from '@/lib/logger';
 
 /**
  * Lists claims for the logged-in active organizer's events.
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(claims);
   } catch (err) {
     if (process.env.NODE_ENV === 'development') {
-      console.error('GET /api/organizer/claims error:', err);
+      logger.error('Organizer claims fetch failed', { route: 'GET /api/organizer/claims', error: err });
     }
     return jsonError('Failed to fetch claims', 500);
   }

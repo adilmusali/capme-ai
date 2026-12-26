@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getOrCreateStripeCustomer } from '@/lib/stripe-customer';
 import { requireActiveUser } from '@/lib/api-auth';
 import { jsonError } from '@/lib/api-response';
+import { logger } from '@/lib/logger';
 
 /**
  * Returns or creates the Stripe Customer ID for the logged-in active user.
@@ -20,7 +21,10 @@ export async function GET() {
     return NextResponse.json({ stripeCustomerId });
   } catch (err) {
     if (process.env.NODE_ENV === 'development') {
-      console.error('GET /api/payments/customer error:', err);
+      logger.error('Stripe customer lookup failed', {
+      route: 'GET /api/payments/customer',
+      error: err,
+    });
     }
     return jsonError('Failed to get customer', 500);
   }

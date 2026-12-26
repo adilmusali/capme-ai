@@ -3,6 +3,7 @@ import { fetchClaims } from '@/lib/claims-api';
 import { requireRole } from '@/lib/api-auth';
 import { isValidUuid } from '@/lib/upload-validation';
 import { jsonError } from '@/lib/api-response';
+import { logger } from '@/lib/logger';
 
 /**
  * Lists all claims with optional eventId/status filters. Admin only.
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(claims);
   } catch (err) {
     if (process.env.NODE_ENV === 'development') {
-      console.error('GET /api/admin/claims error:', err);
+      logger.error('Admin claims fetch failed', { route: 'GET /api/admin/claims', error: err });
     }
     return jsonError('Failed to fetch claims', 500);
   }

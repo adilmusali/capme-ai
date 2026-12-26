@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { fetchAllEventsForAdmin } from '@/lib/events-api';
 import { requireRole } from '@/lib/api-auth';
 import { jsonError } from '@/lib/api-response';
+import { logger } from '@/lib/logger';
 
 /**
  * Admin-only endpoint: lists all events (including drafts) with full aggregates and financials.
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(events);
   } catch (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.error('GET /api/admin/events error:', error);
+      logger.error('Admin events fetch failed', { route: 'GET /api/admin/events', error });
     }
     return jsonError('Failed to fetch events', 500);
   }

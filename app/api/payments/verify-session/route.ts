@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getStripe } from '@/lib/stripe';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { jsonError } from '@/lib/api-response';
+import { logger } from '@/lib/logger';
 
 const STRIPE_CHECKOUT_SESSION_ID_REGEX = /^cs_(test|live)_[A-Za-z0-9]+$/;
 
@@ -55,7 +56,10 @@ export async function GET(request: NextRequest) {
     });
   } catch (err) {
     if (process.env.NODE_ENV === 'development') {
-      console.error('Verify session error:', err);
+      logger.error('Stripe session verification failed', {
+      route: 'GET /api/payments/verify-session',
+      error: err,
+    });
     }
     return jsonError('Failed to verify session', 500);
   }

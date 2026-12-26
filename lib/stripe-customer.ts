@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type Stripe from 'stripe';
 import { getStripe } from '@/lib/stripe';
+import { logger } from '@/lib/logger';
 import { createServiceRoleClient } from '@/lib/supabase/server';
 import type { Database } from '@/lib/supabase';
 
@@ -24,9 +25,10 @@ export async function getOrCreateStripeCustomer(
     .single();
 
   if (fetchError && fetchError.code !== 'PGRST116') {
-    if (process.env.NODE_ENV === 'development') {
-      console.warn('getOrCreateStripeCustomer fetch profile error:', fetchError.message);
-    }
+    logger.warn('getOrCreateStripeCustomer fetch profile error', {
+      userId: profileId,
+      error: fetchError.message,
+    });
     throw new Error('Profile lookup failed');
   }
 
@@ -53,9 +55,10 @@ export async function getOrCreateStripeCustomer(
     .maybeSingle();
 
   if (updateError) {
-    if (process.env.NODE_ENV === 'development') {
-      console.warn('getOrCreateStripeCustomer update profile error:', updateError.message);
-    }
+    logger.warn('getOrCreateStripeCustomer update profile error', {
+      userId: profileId,
+      error: updateError.message,
+    });
     throw new Error('Failed to save Stripe customer id');
   }
 

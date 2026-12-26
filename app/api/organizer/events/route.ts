@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { fetchEventsByOrganizerId } from '@/lib/events-api';
 import { requireRole } from '@/lib/api-auth';
 import { jsonError } from '@/lib/api-response';
+import { logger } from '@/lib/logger';
 
 /**
  * Lists events owned by the logged-in active organizer.
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(events);
   } catch (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.error('GET /api/organizer/events error:', error);
+      logger.error('Organizer events fetch failed', { route: 'GET /api/organizer/events', error });
     }
     return jsonError('Failed to fetch events', 500);
   }

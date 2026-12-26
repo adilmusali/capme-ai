@@ -1,17 +1,27 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { getPublicSupabaseEnv } from '@/lib/env';
+import { logger } from '@/lib/logger';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
-const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
+const PLACEHOLDER_SUPABASE_URL = 'https://your-project.supabase.co';
+const PLACEHOLDER_SUPABASE_KEY = 'your-anon-key';
 
 export function createSupabaseClient(): SupabaseClient<Database> {
+  const isBuildPhase = process.env.NEXT_PHASE === 'phase-production-build';
+  const isProdRuntime = process.env.NODE_ENV === 'production' && !isBuildPhase;
+
+  if (isProdRuntime) {
+    const { url, anonKey } = getPublicSupabaseEnv();
+    return createClient<Database>(url, anonKey);
+  }
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
+  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
   if (process.env.NODE_ENV === 'development' && (!supabaseUrl || !supabaseKey)) {
-    console.warn(
-      'Supabase: Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local'
-    );
+    logger.warn('Supabase client falling back to placeholder credentials in development');
   }
   return createClient<Database>(
-    supabaseUrl || 'https://your-project.supabase.co',
-    supabaseKey || 'your-anon-key'
+    supabaseUrl || PLACEHOLDER_SUPABASE_URL,
+    supabaseKey || PLACEHOLDER_SUPABASE_KEY
   );
 }
 

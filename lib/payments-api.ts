@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase, type Database } from '@/lib/supabase';
+import { logger } from '@/lib/logger';
 import type { Payment, PaymentStatus, PaymentType } from '@/lib/types';
 
 const PAYMENT_STATUSES = [
@@ -104,7 +105,7 @@ export async function fetchPaymentsForOrganizer(
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.warn('Supabase fetchPaymentsForOrganizer error:', error.message);
+      logger.warn('Supabase fetchPaymentsForOrganizer error', { error: error.message });
     }
     return [];
   }
@@ -156,7 +157,7 @@ export async function fetchPayments(
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.warn('Supabase fetchPayments error:', error.message);
+      logger.warn('Supabase fetchPayments error', { error: error.message });
     }
     return [];
   }

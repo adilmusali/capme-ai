@@ -3,6 +3,7 @@ import { fetchPublicEvents, insertEventIntoSupabase } from '@/lib/events-api';
 import { createEventBodySchema } from '@/lib/events-api-schema';
 import { requireRole } from '@/lib/api-auth';
 import { jsonError } from '@/lib/api-response';
+import { logger } from '@/lib/logger';
 
 /**
  * Public guest endpoint: lists active and completed events using safe public fields only.
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(events);
   } catch (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.error('GET /api/events error:', error);
+      logger.error('Public events fetch failed', { route: 'GET /api/events', error });
     }
     return jsonError('Failed to fetch events', 500);
   }
@@ -61,7 +62,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(event, { status: 201 });
   } catch (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.error('POST /api/events error:', error);
+      logger.error('Event creation failed', { route: 'POST /api/events', error });
     }
     return jsonError('Failed to create event', 500);
   }

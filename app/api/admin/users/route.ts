@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/api-auth';
 import { jsonError } from '@/lib/api-response';
+import { logger } from '@/lib/logger';
 import type { AdminUser } from '@/lib/admin-users-storage';
 import type { Database } from '@/lib/supabase';
 
@@ -54,7 +55,10 @@ export async function GET(request: NextRequest) {
 
     if (profilesError) {
       if (process.env.NODE_ENV === 'development') {
-        console.warn('Admin users fetch profiles error:', profilesError.message);
+        logger.warn('Admin users fetch profiles error', {
+      route: 'GET /api/admin/users',
+      error: profilesError.message,
+    });
       }
       return jsonError('Failed to fetch users', 500);
     }
@@ -84,7 +88,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(users);
   } catch (err) {
     if (process.env.NODE_ENV === 'development') {
-      console.error('GET /api/admin/users error:', err);
+      logger.error('Admin users fetch failed', { route: 'GET /api/admin/users', error: err });
     }
     return jsonError('Failed to fetch users', 500);
   }

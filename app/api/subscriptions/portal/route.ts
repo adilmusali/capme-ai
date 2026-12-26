@@ -3,6 +3,7 @@ import { getAppBaseUrl, getStripe } from '@/lib/stripe';
 import { getOrCreateStripeCustomer } from '@/lib/stripe-customer';
 import { requireActiveUser } from '@/lib/api-auth';
 import { jsonError } from '@/lib/api-response';
+import { logger } from '@/lib/logger';
 
 /**
  * Creates a Stripe Billing Portal session for the logged-in active user.
@@ -30,7 +31,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ url: session.url });
   } catch (err) {
     if (process.env.NODE_ENV === 'development') {
-      console.error('POST /api/subscriptions/portal error:', err);
+      logger.error('Billing portal creation failed', {
+      route: 'POST /api/subscriptions/portal',
+      error: err,
+    });
     }
     return jsonError('Failed to open billing portal', 500);
   }

@@ -3,6 +3,7 @@ import { getStripe } from '@/lib/stripe';
 import { getOrCreateStripeCustomer } from '@/lib/stripe-customer';
 import { requireActiveUser } from '@/lib/api-auth';
 import { jsonError } from '@/lib/api-response';
+import { logger } from '@/lib/logger';
 
 /**
  * Creates a Stripe SetupIntent so the logged-in active user can save a payment method.
@@ -32,7 +33,10 @@ export async function POST() {
     });
   } catch (err) {
     if (process.env.NODE_ENV === 'development') {
-      console.error('POST /api/payments/setup-intent error:', err);
+      logger.error('Setup intent creation failed', {
+      route: 'POST /api/payments/setup-intent',
+      error: err,
+    });
     }
     return jsonError('Failed to create setup intent', 500);
   }

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase, type Database } from '@/lib/supabase';
+import { logger } from '@/lib/logger';
 import type { Claim } from '@/lib/types';
 
 const CLAIM_STATUSES = ['pending', 'approved', 'rejected', 'paid', 'refunded'] as const;
@@ -74,7 +75,7 @@ export async function fetchClaims(
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.warn('Supabase fetchClaims error:', error.message);
+      logger.warn('Supabase fetchClaims error', { error: error.message });
     }
     return [];
   }
@@ -125,7 +126,7 @@ export async function fetchClaimsForOrganizer(
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.warn('Supabase fetchClaimsForOrganizer error:', error.message);
+      logger.warn('Supabase fetchClaimsForOrganizer error', { error: error.message });
     }
     return [];
   }
@@ -171,7 +172,7 @@ export async function updateClaimStatus(
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.warn('Supabase updateClaimStatus error:', error.message);
+      logger.warn('Supabase updateClaimStatus error', { error: error.message });
     }
     return null;
   }

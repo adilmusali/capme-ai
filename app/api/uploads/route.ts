@@ -4,6 +4,7 @@ import {
   fetchUploadsForEventIds,
 } from '@/lib/uploads-api';
 import { requireRole } from '@/lib/api-auth';
+import { logger } from '@/lib/logger';
 import { isValidUuid } from '@/lib/upload-validation';
 import { jsonError } from '@/lib/api-response';
 
@@ -50,7 +51,7 @@ export async function GET(request: NextRequest) {
     return jsonError('Provide query param eventId or eventIds', 400);
   } catch (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.error('GET /api/uploads error:', error);
+      logger.error('Uploads fetch failed', { route: 'GET /api/uploads', error });
     }
     return jsonError('Failed to fetch uploads', 500);
   }

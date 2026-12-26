@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
+import { logger } from '@/lib/logger';
 import type { Subscription, SubscriptionStatus } from '@/lib/types';
 import type { Database } from '@/lib/supabase';
 
@@ -49,7 +50,7 @@ export async function fetchSubscriptionByUserId(
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.warn('fetchSubscriptionByUserId error:', error.message);
+      logger.warn('fetchSubscriptionByUserId error', { error: error.message });
     }
     return null;
   }
@@ -74,7 +75,7 @@ export async function fetchLatestSubscriptionByUserId(
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.warn('fetchLatestSubscriptionByUserId error:', error.message);
+      logger.warn('fetchLatestSubscriptionByUserId error', { error: error.message });
     }
     return null;
   }

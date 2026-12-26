@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { MediaFile } from '@/lib/types';
 import type { Database } from '@/lib/supabase';
+import { logger } from '@/lib/logger';
 import {
   buildSafeStoragePath,
   type AllowedMediaExt,
@@ -106,7 +107,7 @@ export async function insertUploadInSupabase(
 
   if (uploadError) {
     if (process.env.NODE_ENV === 'development') {
-      console.warn('Supabase storage upload error:', uploadError.message);
+      logger.warn('Supabase storage upload error', { error: uploadError.message });
     }
     return { ok: false, message: 'Failed to store uploaded file' };
   }
@@ -135,7 +136,7 @@ export async function insertUploadInSupabase(
 
     const policyCode = extractTriggerPolicyCode(insertError?.message);
     if (process.env.NODE_ENV === 'development') {
-      console.warn('Supabase uploads insert error:', insertError?.message);
+      logger.warn('Supabase uploads insert error', { error: insertError?.message });
     }
     return {
       ok: false,
@@ -183,7 +184,7 @@ export async function fetchUploadsByEventId(
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.warn('Supabase fetchUploadsByEventId error:', error.message);
+      logger.warn('Supabase fetchUploadsByEventId error', { error: error.message });
     }
     return [];
   }
@@ -223,7 +224,7 @@ export async function fetchUploadsForEventIds(
 
   if (error) {
     if (process.env.NODE_ENV === 'development') {
-      console.warn('Supabase fetchUploadsForEventIds error:', error.message);
+      logger.warn('Supabase fetchUploadsForEventIds error', { error: error.message });
     }
     return [];
   }

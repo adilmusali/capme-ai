@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/api-auth';
 import { jsonError } from '@/lib/api-response';
+import { logger } from '@/lib/logger';
 
 export interface OrganizerWithStats {
   id: string;
@@ -39,7 +40,10 @@ export async function GET(request: NextRequest) {
 
     if (profilesError) {
       if (process.env.NODE_ENV === 'development') {
-        console.warn('Admin organizers fetch profiles error:', profilesError.message);
+        logger.warn('Admin organizers fetch profiles error', {
+      route: 'GET /api/admin/organizers',
+      error: profilesError.message,
+    });
       }
       return jsonError('Failed to fetch organizers', 500);
     }
@@ -85,7 +89,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(organizers);
   } catch (err) {
     if (process.env.NODE_ENV === 'development') {
-      console.error('GET /api/admin/organizers error:', err);
+      logger.error('Admin organizers fetch failed', { route: 'GET /api/admin/organizers', error: err });
     }
     return jsonError('Failed to fetch organizers', 500);
   }

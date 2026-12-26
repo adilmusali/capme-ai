@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { logger } from '@/lib/logger';
 
 /**
  * Returns the logged-in user's role and status.
@@ -23,7 +24,11 @@ export async function GET() {
 
     if (error) {
       if (process.env.NODE_ENV === 'development') {
-        console.error('Profiles fetch error:', error.message, error.details);
+        logger.error('Profile fetch failed', {
+      route: 'GET /api/auth/profile',
+      error: error.message,
+      details: error.details,
+    });
       }
       return NextResponse.json({ error: 'Profile lookup failed' }, { status: 500 });
     }

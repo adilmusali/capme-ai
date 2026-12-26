@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { fetchLatestSubscriptionByUserId } from '@/lib/subscriptions-api';
 import { requireActiveUser } from '@/lib/api-auth';
 import { jsonError } from '@/lib/api-response';
+import { logger } from '@/lib/logger';
 
 /**
  * Returns the logged-in active user's most recent subscription record.
@@ -20,7 +21,10 @@ export async function GET() {
     return NextResponse.json(subscription ?? null);
   } catch (err) {
     if (process.env.NODE_ENV === 'development') {
-      console.error('GET /api/subscriptions error:', err);
+      logger.error('Subscription fetch failed', {
+      route: 'GET /api/subscriptions',
+      error: err,
+    });
     }
     return jsonError('Failed to fetch subscription', 500);
   }
