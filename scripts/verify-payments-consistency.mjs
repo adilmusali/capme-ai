@@ -11,6 +11,9 @@
 import { readFileSync, existsSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import reconciliation from './payments-reconciliation.cjs';
+
+const { STRIPE_API_VERSION, reconcilePayments, formatReconciliationReport } = reconciliation;
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..');
@@ -54,7 +57,7 @@ async function main() {
   const Stripe = (await import('stripe')).default;
 
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-  const stripe = new Stripe(STRIPE_SECRET_KEY);
+  const stripe = new Stripe(STRIPE_SECRET_KEY, { apiVersion: STRIPE_API_VERSION });
 
   const { data: rows, error } = await supabase
     .from('payments')
@@ -66,42 +69,13 @@ async function main() {
     process.exit(1);
   }
 
-  const byPiId = new Map();
-  (rows || []).forEach((r) => {
-    byPiId.set(r.stripe_payment_intent_id, { id: r.id, status: r.status, amount: r.amount });
-  });
-
-  let succeededStripe = 0;
-  let refundedStripe = 0;
-  const inStripeNotSupabase = [];
-  const statusMismatch = [];
-
+  const intents = [];
   for await (const pi of stripe.paymentIntents.list({ limit: 100 })) {
-    if (pi.status === 'succeeded') succeededStripe++;
-    const sup = byPiId.get(pi.id);
-    if (!sup) {
-      if (pi.status === 'succeeded') inStripeNotSupabase.push(pi.id);
-      continue;
-    }
-    if (pi.status === 'succeeded' && sup.status !== 'succeeded' && sup.status !== 'refunded')
-      statusMismatch.push({ piId: pi.id, supabaseStatus: sup.status });
-    if (sup.status === 'refunded') refundedStripe++;
+    intents.push({ id: pi.id, status: pi.status });
   }
 
-  const succeededSupabase = (rows || []).filter((r) => r.status === 'succeeded').length;
-  const refundedSupabase = (rows || []).filter((r) => r.status === 'refunded').length;
-
-  console.log('--- Payments consistency report ---\n');
-  console.log('Supabase payments (with stripe_payment_intent_id):', rows?.length ?? 0);
-  console.log('  Succeeded:', succeededSupabase);
-  console.log('  Refunded:', refundedSupabase);
-  console.log('\nStripe PaymentIntents (sample up to 100):');
-  console.log('  Succeeded:', succeededStripe);
-  if (inStripeNotSupabase.length > 0)
-    console.log('\nIn Stripe but not in Supabase (succeeded):', inStripeNotSupabase.slice(0, 10).join(', '), inStripeNotSupabase.length > 10 ? `... +${inStripeNotSupabase.length - 10} more` : '');
-  if (statusMismatch.length > 0)
-    console.log('\nStatus mismatch (Stripe succeeded, Supabase other):', statusMismatch.slice(0, 5));
-  console.log('\nDone. Use Stripe Dashboard and Supabase SQL (see docs/payments-rollout.md) for full reconciliation.');
+  const summary = reconcilePayments(rows || [], intents);
+  console.log(formatReconciliationReport(summary));
 }
 
 main().catch((err) => {

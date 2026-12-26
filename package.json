@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "db:types": "supabase gen types typescript --local > lib/database.generated.ts",
     "test": "jest",
-    "test:watch": "jest --watch"
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage"
   },
   "dependencies": {
     "@radix-ui/react-alert-dialog": "^1.1.1",
