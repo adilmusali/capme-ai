@@ -10,11 +10,21 @@ type ProfileRow = Pick<
   'id' | 'email' | 'full_name' | 'avatar_url' | 'role' | 'status' | 'created_at' | 'updated_at'
 >;
 
+type UserEventStats = {
+  event_count: number;
+  photos_count: number;
+  revenue_generated: number;
+};
+
 function mapProfileToAdminUser(
   profile: ProfileRow,
-  statsMap: Map<string, { event_count: number }>
+  statsMap: Map<string, UserEventStats>
 ): AdminUser {
-  const stats = statsMap.get(profile.id) ?? { event_count: 0 };
+  const stats = statsMap.get(profile.id) ?? {
+    event_count: 0,
+    photos_count: 0,
+    revenue_generated: 0,
+  };
   const created = profile.created_at ?? new Date().toISOString();
   const updated = profile.updated_at ?? created;
 
@@ -25,6 +35,8 @@ function mapProfileToAdminUser(
     role: (profile.role as AdminUser['role']) ?? 'user',
     status: (profile.status as AdminUser['status']) ?? 'active',
     eventsCount: stats.event_count,
+    photosCount: stats.photos_count,
+    revenueGenerated: Math.round(stats.revenue_generated * 100) / 100,
     joinDate: created.slice(0, 10),
     last_login: updated,
     avatar: profile.avatar_url || undefined,
@@ -70,17 +82,25 @@ export async function GET(request: NextRequest) {
     const userIds = profiles.map((p) => p.id);
     const { data: statsRows } = await auth.ctx.supabase
       .from('events_with_aggregates')
-      .select('organizer_id')
+      .select('organizer_id, uploads_count, revenue')
       .in('organizer_id', userIds);
 
-    const statsMap = new Map<string, { event_count: number }>();
+    const statsMap = new Map<string, UserEventStats>();
     for (const row of statsRows ?? []) {
       if (!row.organizer_id) continue;
+      const uploadsCount = Number(row.uploads_count ?? 0);
+      const revenue = Number(row.revenue ?? 0);
       const existing = statsMap.get(row.organizer_id);
       if (existing) {
         existing.event_count += 1;
+        existing.photos_count += Number.isFinite(uploadsCount) ? uploadsCount : 0;
+        existing.revenue_generated += Number.isFinite(revenue) ? revenue : 0;
       } else {
-        statsMap.set(row.organizer_id, { event_count: 1 });
+        statsMap.set(row.organizer_id, {
+          event_count: 1,
+          photos_count: Number.isFinite(uploadsCount) ? uploadsCount : 0,
+          revenue_generated: Number.isFinite(revenue) ? revenue : 0,
+        });
       }
     }
 

@@ -154,7 +154,10 @@ describe('admin API routes', () => {
         return {
           select: jest.fn().mockReturnValue({
             in: jest.fn().mockResolvedValue({
-              data: [{ organizer_id: ORG_ID }, { organizer_id: ORG_ID }],
+              data: [
+                { organizer_id: ORG_ID, uploads_count: 12, revenue: 39.9 },
+                { organizer_id: ORG_ID, uploads_count: 8, revenue: 15.1 },
+              ],
               error: null,
             }),
           }),
@@ -169,6 +172,8 @@ describe('admin API routes', () => {
     expect(res.status).toBe(200);
     expect(users).toHaveLength(1);
     expect(users[0].eventsCount).toBe(2);
+    expect(users[0].photosCount).toBe(20);
+    expect(users[0].revenueGenerated).toBe(55);
   });
 
   it('aggregates organizer event counts and revenue on GET /api/admin/organizers', async () => {

@@ -5,6 +5,8 @@ export interface AdminUser {
   role: 'admin' | 'organizer' | 'user';
   status: 'active' | 'inactive' | 'suspended';
   eventsCount: number;
+  photosCount?: number;
+  revenueGenerated?: number;
   joinDate: string;
   last_login: string;
   avatar?: string;
