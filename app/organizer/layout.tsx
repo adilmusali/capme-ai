@@ -1,5 +1,6 @@
 "use client";
 
+import { OrganizerLayout } from '@/components/organizer-layout';
 import { OrganizerModalsProvider } from '@/components/organizer-modals-context';
 
 export default function OrganizerRouteLayout({
@@ -7,5 +8,9 @@ export default function OrganizerRouteLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <OrganizerModalsProvider>{children}</OrganizerModalsProvider>;
+  return (
+    <OrganizerModalsProvider>
+      <OrganizerLayout>{children}</OrganizerLayout>
+    </OrganizerModalsProvider>
+  );
 }

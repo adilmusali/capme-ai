@@ -19,7 +19,6 @@ import {
   Calendar,
   DollarSign,
 } from 'lucide-react';
-import { OrganizerLayout } from '@/components/organizer-layout';
 import { toast } from 'sonner';
 import type { Claim, Event } from '@/lib/types';
 
@@ -175,7 +174,6 @@ function OrganizerClaimsPageInner() {
   };
 
   return (
-    <OrganizerLayout>
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold">Photo Claims</h1>
@@ -458,6 +456,5 @@ function OrganizerClaimsPageInner() {
           </DialogContent>
         </Dialog>
       </div>
-    </OrganizerLayout>
   );
 }

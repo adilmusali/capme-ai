@@ -19,7 +19,6 @@ import {
   Edit,
   ChevronRight,
 } from 'lucide-react';
-import { AdminLayout } from '@/components/admin-layout';
 import { toast } from 'sonner';
 import type { Event } from '@/lib/types';
 import { EventUploadPolicySettings } from '@/components/event-upload-policy-settings';
@@ -115,44 +114,39 @@ export default function AdminEventDetailsPage() {
 
   if (loading) {
     return (
-      <AdminLayout>
-        <div className="flex items-center justify-center py-24">
-          <div className="flex flex-col items-center gap-3">
-            <Calendar className="w-10 h-10 animate-pulse text-purple-500" />
-            <p className="text-sm text-gray-500 dark:text-gray-400">Loading event...</p>
-          </div>
+      <div className="flex items-center justify-center py-24">
+        <div className="flex flex-col items-center gap-3">
+          <Calendar className="w-10 h-10 animate-pulse text-purple-500" />
+          <p className="text-sm text-gray-500 dark:text-gray-400">Loading event...</p>
         </div>
-      </AdminLayout>
+      </div>
     );
   }
 
   if (error || !event) {
     return (
-      <AdminLayout>
-        <Card className="max-w-md mx-auto mt-8">
-          <CardHeader>
-            <CardTitle className="text-destructive">{error || 'Event not found'}</CardTitle>
-            <CardDescription>
-              The event may have been removed or the link is incorrect.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Link href="/admin/events">
-              <Button variant="outline">
-                <ArrowLeft className="w-4 h-4 mr-2" />
-                Back to Events
-              </Button>
-            </Link>
-          </CardContent>
-        </Card>
-      </AdminLayout>
+      <Card className="max-w-md mx-auto mt-8">
+        <CardHeader>
+          <CardTitle className="text-destructive">{error || 'Event not found'}</CardTitle>
+          <CardDescription>
+            The event may have been removed or the link is incorrect.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link href="/admin/events">
+            <Button variant="outline">
+              <ArrowLeft className="w-4 h-4 mr-2" />
+              Back to Events
+            </Button>
+          </Link>
+        </CardContent>
+      </Card>
     );
   }
 
   const budgetStatus = getBudgetStatus(event);
 
   return (
-    <AdminLayout>
       <div className="space-y-6">
         {/* Breadcrumb */}
         <nav className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
@@ -360,6 +354,5 @@ export default function AdminEventDetailsPage() {
           className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20"
         />
       </div>
-    </AdminLayout>
   );
 }

@@ -12,7 +12,6 @@ import {
 } from '@/components/ui/dialog';
 import { QrCode, Plus, Download, Copy, Calendar } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
-import { OrganizerLayout } from '@/components/organizer-layout';
 import { useOrganizerModals } from '@/components/organizer-modals-context';
 import { toast } from 'sonner';
 import type { Event } from '@/lib/types';
@@ -72,7 +71,7 @@ export default function OrganizerQrCodesPage() {
   };
 
   return (
-    <OrganizerLayout>
+    <>
       <div className="space-y-8">
         <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
           <div>
@@ -222,6 +221,6 @@ export default function OrganizerQrCodesPage() {
           )}
         </DialogContent>
       </Dialog>
-    </OrganizerLayout>
+    </>
   );
 }

@@ -13,11 +13,13 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { useOrganizerModals } from '@/components/organizer-modals-context';
+import { useOrganizerShell } from '@/components/organizer-layout';
 import { toast } from 'sonner';
 
 export function CreateEventModal() {
   const router = useRouter();
   const { createEventOpen, closeCreateEvent } = useOrganizerModals();
+  const { refreshOrganizerShell } = useOrganizerShell();
   const [name, setName] = useState('');
   const [date, setDate] = useState('');
   const [budget, setBudget] = useState('');
@@ -57,6 +59,7 @@ export function CreateEventModal() {
       setDate('');
       setBudget('');
       closeCreateEvent();
+      void refreshOrganizerShell();
       const view = data?.id
         ? `/organizer/events?view=${encodeURIComponent(data.id)}`
         : '/organizer/events';

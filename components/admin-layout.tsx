@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -36,6 +36,10 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { profile, user, signOut, loading: authLoading } = useAuth();
 
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [pathname]);
+
   const navGroups = [
     {
       label: 'Overview',
@@ -65,12 +69,12 @@ export function AdminLayout({ children }: AdminLayoutProps) {
         { name: 'Users', href: '/admin/users', icon: UserCog },
       ],
     },
-    // {
-    //   label: 'System',
-    //   items: [
-    //     { name: 'Settings', href: '/admin/settings', icon: Settings },
-    //   ],
-    // },
+    {
+      label: 'System',
+      items: [
+        { name: 'Settings', href: '/admin/settings', icon: Settings },
+      ],
+    },
   ];
 
   const handleSignOut = async () => {
@@ -105,12 +109,13 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             size="sm"
             className="ml-auto lg:hidden"
             onClick={() => setSidebarOpen(false)}
+            aria-label="Close navigation menu"
           >
             <X className="w-4 h-4" />
           </Button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto mt-6 px-3 space-y-6 min-h-0">
+        <nav className="flex-1 overflow-y-auto mt-6 px-3 space-y-6 min-h-0" aria-label="Admin navigation">
           {navGroups.map((group) => (
             <div key={group.label}>
               <p className="px-3 mb-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
@@ -178,6 +183,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
               size="sm"
               className="lg:hidden"
               onClick={() => setSidebarOpen(true)}
+              aria-label="Open navigation menu"
             >
               <Menu className="w-5 h-5" />
             </Button>
@@ -185,7 +191,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             <div className="flex-1" />
 
             <div className="flex items-center gap-3">
-              <Button variant="ghost" size="sm" className="relative">
+              <Button variant="ghost" size="sm" className="relative" aria-label="Notifications">
                 <Bell className="w-5 h-5" />
                 <Badge className="absolute -top-1 -right-1 w-2 h-2 p-0 bg-red-500" />
               </Button>

@@ -22,7 +22,6 @@ import {
   Settings
 } from 'lucide-react';
 import Link from 'next/link';
-import { AdminLayout } from '@/components/admin-layout';
 import { OverviewChart } from '@/components/overview-chart';
 import { RecentActivity } from '@/components/recent-activity';
 import type { Event } from '@/lib/types';
@@ -117,7 +116,6 @@ export default function AdminDashboard() {
   };
 
   return (
-    <AdminLayout>
       <div className="space-y-8">
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
@@ -488,6 +486,5 @@ export default function AdminDashboard() {
           </TabsContent>
         </Tabs>
       </div>
-    </AdminLayout>
   );
 }

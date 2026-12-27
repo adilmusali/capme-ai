@@ -15,7 +15,6 @@ import {
   ChevronRight,
   BarChart3,
 } from 'lucide-react';
-import { AdminLayout } from '@/components/admin-layout';
 import type { OrganizerWithStats } from '@/app/api/admin/organizers/route';
 
 function getStatusColor(status: string) {
@@ -80,7 +79,6 @@ export default function AdminOrganizersPage() {
   );
 
   return (
-    <AdminLayout>
       <div className="space-y-6">
         {/* Header */}
         <div>
@@ -194,6 +192,5 @@ export default function AdminOrganizersPage() {
           </Card>
         )}
       </div>
-    </AdminLayout>
   );
 }

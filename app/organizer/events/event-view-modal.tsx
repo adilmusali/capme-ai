@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { QrCode, Calendar, Camera, Users, Activity, ExternalLink } from 'lucide-react';
+import { QrCode, Calendar, Camera, Users, Activity, ExternalLink, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Event } from '@/lib/types';
 import { EventUploadPolicySettings } from '@/components/event-upload-policy-settings';
@@ -29,9 +29,11 @@ function getStatusColor(status: string) {
 
 export function EventViewModal({
   events,
+  loading = false,
   onEventUpdated,
 }: {
   events: Event[];
+  loading?: boolean;
   onEventUpdated?: (event: Event) => void;
 }) {
   const searchParams = useSearchParams();
@@ -40,14 +42,23 @@ export function EventViewModal({
   const event = viewId ? events.find((e) => e.id === viewId) : null;
   const [localEvent, setLocalEvent] = useState<Event | null>(null);
 
+  const close = useCallback(() => {
+    router.replace('/organizer/events');
+  }, [router]);
+
   useEffect(() => {
     if (event) setLocalEvent(event);
     else setLocalEvent(null);
   }, [event]);
 
-  const displayEvent = localEvent ?? event;
+  // Clear stale ?view= query param only after events finish loading and no match exists.
+  useEffect(() => {
+    if (!viewId || loading || event) return;
+    toast.error('Event not found');
+    close();
+  }, [viewId, loading, event, close]);
 
-  const close = () => router.replace('/organizer/events');
+  const displayEvent = localEvent ?? event;
 
   const copyUploadLink = () => {
     const target = displayEvent ?? event;
@@ -61,8 +72,24 @@ export function EventViewModal({
   };
 
   if (!viewId) return null;
+
+  if (loading && !event) {
+    return (
+      <Dialog open={true} onOpenChange={(open) => !open && close()}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Loading event</DialogTitle>
+            <DialogDescription>Fetching event details and upload settings…</DialogDescription>
+          </DialogHeader>
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="w-8 h-8 animate-spin text-purple-500" />
+          </div>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
   if (!event) {
-    close();
     return null;
   }
 

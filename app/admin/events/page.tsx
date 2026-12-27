@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -41,7 +41,6 @@ import {
   ChevronRight,
   UserCog,
 } from 'lucide-react';
-import { AdminLayout } from '@/components/admin-layout';
 import { toast } from 'sonner';
 import type { Event } from '@/lib/types';
 
@@ -54,6 +53,7 @@ export default function AdminEventsPage() {
 }
 
 function AdminEventsPageInner() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const editId = searchParams.get('edit');
   const organizerId = searchParams.get('organizer');
@@ -169,6 +169,16 @@ function AdminEventsPageInner() {
     }
   };
 
+  const closeEditModal = () => {
+    setEditingEvent(null);
+    if (searchParams.has('edit')) {
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.delete('edit');
+      const query = nextParams.toString();
+      router.replace(query ? `/admin/events?${query}` : '/admin/events');
+    }
+  };
+
   const openEditModal = (event: Event) => {
     setEditingEvent(event);
     setEditName(event.name);
@@ -250,7 +260,7 @@ function AdminEventsPageInner() {
       setEvents((prev) =>
         prev.map((ev) => (ev.id === editingEvent.id ? (data as Event) : ev))
       );
-      setEditingEvent(null);
+      closeEditModal();
       toast.success('Event updated.');
     } finally {
       setSavingEdit(false);
@@ -292,7 +302,7 @@ function AdminEventsPageInner() {
   };
 
   return (
-    <AdminLayout>
+    <>
       <div className="space-y-6">
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between gap-4">
@@ -553,7 +563,7 @@ function AdminEventsPageInner() {
       </div>
 
       {/* Edit Event Dialog */}
-      <Dialog open={!!editingEvent} onOpenChange={(open) => !open && setEditingEvent(null)}>
+      <Dialog open={!!editingEvent} onOpenChange={(open) => !open && closeEditModal()}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit Event</DialogTitle>
@@ -681,7 +691,7 @@ function AdminEventsPageInner() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setEditingEvent(null)}
+                  onClick={closeEditModal}
                 >
                   Cancel
                 </Button>
@@ -693,7 +703,7 @@ function AdminEventsPageInner() {
           )}
         </DialogContent>
       </Dialog>
-    </AdminLayout>
+    </>
   );
 }
 

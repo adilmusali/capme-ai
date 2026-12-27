@@ -21,7 +21,6 @@ import {
   Shield,
   Activity,
 } from 'lucide-react';
-import { AdminLayout } from '@/components/admin-layout';
 import { toast } from 'sonner';
 import type { AdminUser } from '@/lib/admin-users-storage';
 
@@ -215,7 +214,6 @@ export default function UsersPage() {
   if (!mounted) return null;
 
   return (
-    <AdminLayout>
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row justify-between gap-4">
           <div>
@@ -609,6 +607,5 @@ export default function UsersPage() {
           </DialogContent>
         </Dialog>
       </div>
-    </AdminLayout>
   );
 }

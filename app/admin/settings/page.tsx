@@ -8,7 +8,6 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { User, Bell } from 'lucide-react';
-import { AdminLayout } from '@/components/admin-layout';
 import { toast } from 'sonner';
 import {
   type AdminSettings,
@@ -42,7 +41,6 @@ export default function AdminSettingsPage() {
   if (!mounted) return null;
 
   return (
-    <AdminLayout>
       <div className="max-w-4xl mx-auto space-y-8 pb-20">
         <div>
           <h1 className="text-3xl font-bold">Settings</h1>
@@ -153,6 +151,5 @@ export default function AdminSettingsPage() {
           </TabsContent>
         </Tabs>
       </div>
-    </AdminLayout>
   );
 }

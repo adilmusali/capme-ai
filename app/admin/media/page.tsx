@@ -19,7 +19,6 @@ import {
   Calendar,
   Loader2,
 } from 'lucide-react';
-import { AdminLayout } from '@/components/admin-layout';
 import { toast } from 'sonner';
 import type { MediaFile, Event } from '@/lib/types';
 
@@ -127,7 +126,6 @@ export default function MediaPage() {
   };
 
   return (
-    <AdminLayout>
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold">Media Manager</h1>
@@ -382,6 +380,5 @@ export default function MediaPage() {
           </DialogContent>
         </Dialog>
       </div>
-    </AdminLayout>
   );
 }

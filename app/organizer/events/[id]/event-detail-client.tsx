@@ -13,7 +13,6 @@ import {
   Activity,
   ExternalLink,
 } from 'lucide-react';
-import { OrganizerLayout } from '@/components/organizer-layout';
 import { toast } from 'sonner';
 import type { Event } from '@/lib/types';
 
@@ -34,7 +33,6 @@ export function EventDetailClient({ event, uploadUrl }: { event: Event; uploadUr
   };
 
   return (
-    <OrganizerLayout>
       <div className="space-y-6 max-w-2xl">
         <Link
           href="/organizer/events"
@@ -120,6 +118,5 @@ export function EventDetailClient({ event, uploadUrl }: { event: Event; uploadUr
           </CardContent>
         </Card>
       </div>
-    </OrganizerLayout>
   );
 }

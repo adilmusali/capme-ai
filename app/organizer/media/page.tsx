@@ -20,7 +20,6 @@ import {
   Calendar,
   Loader2,
 } from 'lucide-react';
-import { OrganizerLayout } from '@/components/organizer-layout';
 import { toast } from 'sonner';
 import type { MediaFile } from '@/lib/types';
 import type { Event } from '@/lib/types';
@@ -154,7 +153,6 @@ function OrganizerMediaPageInner() {
   };
 
   return (
-    <OrganizerLayout>
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold">Media Library</h1>
@@ -400,6 +398,5 @@ function OrganizerMediaPageInner() {
           </DialogContent>
         </Dialog>
       </div>
-    </OrganizerLayout>
   );
 }

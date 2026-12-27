@@ -16,7 +16,6 @@ import {
   Activity,
   Eye
 } from 'lucide-react';
-import { OrganizerLayout } from '@/components/organizer-layout';
 import { useOrganizerModals } from '@/components/organizer-modals-context';
 import { toast } from 'sonner';
 import type { Event } from '@/lib/types';
@@ -69,10 +68,11 @@ export default function OrganizerEventsPage() {
   };
 
   return (
-    <OrganizerLayout>
+    <>
       <Suspense fallback={null}>
         <EventViewModal
           events={events}
+          loading={loading}
           onEventUpdated={(updated) =>
             setEvents((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
           }
@@ -230,6 +230,6 @@ export default function OrganizerEventsPage() {
           </Card>
         )}
       </div>
-    </OrganizerLayout>
+    </>
   );
 }

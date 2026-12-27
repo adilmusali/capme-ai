@@ -20,7 +20,6 @@ import {
   CreditCard,
 } from 'lucide-react';
 import Link from 'next/link';
-import { OrganizerLayout } from '@/components/organizer-layout';
 import { useOrganizerModals } from '@/components/organizer-modals-context';
 import { OverviewChart } from '@/components/overview-chart';
 import { RecentActivity, type ActivityItem } from '@/components/recent-activity';
@@ -221,17 +220,14 @@ export default function OrganizerDashboard() {
 
   if (loading) {
     return (
-      <OrganizerLayout>
-        <div className="flex items-center justify-center min-h-[40vh]">
-          <p className="text-gray-500 dark:text-gray-400">Loading dashboard…</p>
-        </div>
-      </OrganizerLayout>
+      <div className="flex items-center justify-center min-h-[40vh]">
+        <p className="text-gray-500 dark:text-gray-400">Loading dashboard…</p>
+      </div>
     );
   }
 
   return (
-    <OrganizerLayout>
-      <div className="space-y-8">
+    <div className="space-y-8">
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
           <div>
@@ -507,6 +503,5 @@ export default function OrganizerDashboard() {
           </TabsContent>
         </Tabs>
       </div>
-    </OrganizerLayout>
   );
 }

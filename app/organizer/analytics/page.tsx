@@ -22,7 +22,6 @@ import {
   ResponsiveContainer,
   Legend,
 } from 'recharts';
-import { OrganizerLayout } from '@/components/organizer-layout';
 import type { Event } from '@/lib/types';
 import type { Payment } from '@/lib/types';
 import type { Claim } from '@/lib/types';
@@ -167,16 +166,13 @@ export default function OrganizerAnalyticsPage() {
 
   if (loading) {
     return (
-      <OrganizerLayout>
-        <div className="flex items-center justify-center min-h-[40vh]">
-          <p className="text-gray-500 dark:text-gray-400">Loading analytics…</p>
-        </div>
-      </OrganizerLayout>
+      <div className="flex items-center justify-center min-h-[40vh]">
+        <p className="text-gray-500 dark:text-gray-400">Loading analytics…</p>
+      </div>
     );
   }
 
   return (
-    <OrganizerLayout>
       <div className="space-y-8">
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
@@ -380,6 +376,5 @@ export default function OrganizerAnalyticsPage() {
           </CardContent>
         </Card>
       </div>
-    </OrganizerLayout>
   );
 }

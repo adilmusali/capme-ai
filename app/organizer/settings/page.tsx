@@ -8,7 +8,6 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { User, Bell, Palette, Shield, Upload, Image as ImageIcon } from 'lucide-react';
-import { OrganizerLayout } from '@/components/organizer-layout';
 import { toast } from 'sonner';
 
 // --- TYPES & STORAGE LOGIC ---
@@ -84,7 +83,6 @@ export default function OrganizerSettingsPage() {
   if (!mounted) return null;
 
   return (
-    <OrganizerLayout>
       <div className="max-w-4xl mx-auto space-y-8 pb-20">
         <div>
           <h1 className="text-3xl font-bold">Settings</h1>
@@ -302,6 +300,5 @@ export default function OrganizerSettingsPage() {
           </TabsContent>
         </Tabs>
       </div>
-    </OrganizerLayout>
   );
 }

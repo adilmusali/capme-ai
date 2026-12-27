@@ -18,7 +18,6 @@ import {
   Loader2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { AdminLayout } from '@/components/admin-layout';
 import { toast } from 'sonner';
 import type { Event, Payment } from '@/lib/types';
 
@@ -151,26 +150,21 @@ function AdminPaymentsPageInner() {
 
   if (loading) {
     return (
-      <AdminLayout>
-        <div className="flex items-center justify-center py-24">
-          <Loader2 className="w-10 h-10 animate-spin text-purple-500" />
-        </div>
-      </AdminLayout>
+      <div className="flex items-center justify-center py-24">
+        <Loader2 className="w-10 h-10 animate-spin text-purple-500" />
+      </div>
     );
   }
 
   if (error) {
     return (
-      <AdminLayout>
-        <div className="rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-destructive">
-          {error}
-        </div>
-      </AdminLayout>
+      <div className="rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-destructive">
+        {error}
+      </div>
     );
   }
 
   return (
-    <AdminLayout>
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold">Payments</h1>
@@ -345,6 +339,5 @@ function AdminPaymentsPageInner() {
           </CardContent>
         </Card>
       </div>
-    </AdminLayout>
   );
 }

@@ -18,7 +18,6 @@ import {
   Calendar,
   DollarSign
 } from 'lucide-react';
-import { AdminLayout } from '@/components/admin-layout';
 import { toast } from 'sonner';
 import type { Claim } from '@/lib/types';
 
@@ -125,7 +124,6 @@ export default function ClaimsPage() {
   };
 
   return (
-    <AdminLayout>
       <div className="space-y-6">
         {/* Header */}
         <div>
@@ -410,6 +408,5 @@ export default function ClaimsPage() {
           </DialogContent>
         </Dialog>
       </div>
-    </AdminLayout>
   );
 }

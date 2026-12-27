@@ -6,7 +6,6 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Search, Filter, Users, Calendar, ImageIcon, Eye } from 'lucide-react';
-import { AdminLayout } from '@/components/admin-layout';
 import type { FaceRecord } from '@/lib/mock-data';
 import { MOCK_FACES, ORGANIZER_EVENTS } from '@/lib/mock-data';
 
@@ -34,7 +33,6 @@ export default function AdminFacesPage() {
   const mediaWithFacesCount = new Set(MOCK_FACES.map((f) => f.mediaId)).size;
 
   return (
-    <AdminLayout>
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold">Face Library</h1>
@@ -204,6 +202,5 @@ export default function AdminFacesPage() {
           </DialogContent>
         </Dialog>
       </div>
-    </AdminLayout>
   );
 }

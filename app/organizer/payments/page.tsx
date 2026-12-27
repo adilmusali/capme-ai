@@ -18,7 +18,6 @@ import {
   Loader2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { OrganizerLayout } from '@/components/organizer-layout';
 import { toast } from 'sonner';
 import type { Event, Payment } from '@/lib/types';
 
@@ -154,26 +153,21 @@ function OrganizerPaymentsPageInner() {
 
   if (loading) {
     return (
-      <OrganizerLayout>
-        <div className="flex items-center justify-center py-24">
-          <Loader2 className="w-10 h-10 animate-spin text-purple-500" />
-        </div>
-      </OrganizerLayout>
+      <div className="flex items-center justify-center py-24">
+        <Loader2 className="w-10 h-10 animate-spin text-purple-500" />
+      </div>
     );
   }
 
   if (error) {
     return (
-      <OrganizerLayout>
-        <div className="rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-destructive">
-          {error}
-        </div>
-      </OrganizerLayout>
+      <div className="rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-destructive">
+        {error}
+      </div>
     );
   }
 
   return (
-    <OrganizerLayout>
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold">Payments</h1>
@@ -348,6 +342,5 @@ function OrganizerPaymentsPageInner() {
           </CardContent>
         </Card>
       </div>
-    </OrganizerLayout>
   );
 }
