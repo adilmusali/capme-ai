@@ -5,6 +5,14 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { 
   Camera, 
   LayoutDashboard, 
@@ -34,11 +42,33 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [pendingClaimsCount, setPendingClaimsCount] = useState(0);
   const { profile, user, signOut, loading: authLoading } = useAuth();
 
   useEffect(() => {
     setSidebarOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (authLoading || !user) return;
+    let cancelled = false;
+    async function loadPendingAlerts() {
+      try {
+        const res = await fetch('/api/admin/claims?status=pending');
+        if (!res.ok) return;
+        const data = await res.json().catch(() => []);
+        if (!cancelled && Array.isArray(data)) {
+          setPendingClaimsCount(data.length);
+        }
+      } catch {
+        // Ignore transient notification badge fetch errors.
+      }
+    }
+    void loadPendingAlerts();
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, user]);
 
   const navGroups = [
     {
@@ -191,10 +221,48 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             <div className="flex-1" />
 
             <div className="flex items-center gap-3">
-              <Button variant="ghost" size="sm" className="relative" aria-label="Notifications">
-                <Bell className="w-5 h-5" />
-                <Badge className="absolute -top-1 -right-1 w-2 h-2 p-0 bg-red-500" />
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="relative"
+                    aria-label={
+                      pendingClaimsCount > 0
+                        ? `Notifications (${pendingClaimsCount} pending)`
+                        : 'Notifications'
+                    }
+                  >
+                    <Bell className="w-5 h-5" />
+                    {pendingClaimsCount > 0 && (
+                      <Badge className="absolute -top-1 -right-1 w-2 h-2 p-0 bg-red-500" />
+                    )}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-64">
+                  <DropdownMenuLabel>Notifications</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {pendingClaimsCount > 0 ? (
+                    <DropdownMenuItem asChild>
+                      <Link href="/admin/claims" className="cursor-pointer">
+                        {pendingClaimsCount} pending claim{pendingClaimsCount === 1 ? '' : 's'}{' '}
+                        awaiting review
+                      </Link>
+                    </DropdownMenuItem>
+                  ) : (
+                    <div className="px-2 py-3 text-xs text-muted-foreground">
+                      No pending admin alerts.
+                    </div>
+                  )}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link href="/admin/dashboard" className="cursor-pointer">
+                      Open system overview
+                    </Link>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
               <ThemeToggle />
             </div>
           </div>

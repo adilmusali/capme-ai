@@ -14,6 +14,14 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
   Camera,
   LayoutDashboard,
   Calendar,
@@ -42,6 +50,7 @@ export interface OrganizerSidebarStats {
   eventsCount: number;
   mediaCount: number;
   claimsCount: number;
+  pendingClaimsCount: number;
 }
 
 export interface OrganizerShellContextValue {
@@ -119,13 +128,15 @@ function OrganizerLayoutInner({ children }: OrganizerLayoutProps) {
         claimsRes.ok ? claimsRes.json() : [],
       ]);
       const parsedEvents: Event[] = Array.isArray(eventsData) ? eventsData : [];
-      const parsedClaims = Array.isArray(claimsData) ? claimsData : [];
+      const parsedClaims: { status?: string }[] = Array.isArray(claimsData) ? claimsData : [];
       const mediaCount = parsedEvents.reduce((s, e) => s + (e.uploads ?? 0), 0);
+      const pendingClaimsCount = parsedClaims.filter((c) => c.status === 'pending').length;
       setEvents(parsedEvents);
       setSidebarStats({
         eventsCount: parsedEvents.length,
         mediaCount,
         claimsCount: parsedClaims.length,
+        pendingClaimsCount,
       });
     } catch {
       setEvents([]);
@@ -303,10 +314,48 @@ function OrganizerLayoutInner({ children }: OrganizerLayoutProps) {
               <div className="flex-1" />
 
               <div className="flex items-center gap-3">
-                <Button variant="ghost" size="sm" className="relative" aria-label="Notifications">
-                  <Bell className="w-5 h-5" />
-                  <Badge className="absolute -top-1 -right-1 w-2 h-2 p-0 bg-red-500" />
-                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="relative"
+                      aria-label={
+                        sidebarStats && sidebarStats.pendingClaimsCount > 0
+                          ? `Notifications (${sidebarStats.pendingClaimsCount} pending)`
+                          : 'Notifications'
+                      }
+                    >
+                      <Bell className="w-5 h-5" />
+                      {sidebarStats && sidebarStats.pendingClaimsCount > 0 && (
+                        <Badge className="absolute -top-1 -right-1 w-2 h-2 p-0 bg-red-500" />
+                      )}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-64">
+                    <DropdownMenuLabel>Notifications</DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    {sidebarStats && sidebarStats.pendingClaimsCount > 0 ? (
+                      <DropdownMenuItem asChild>
+                        <Link href="/organizer/claims" className="cursor-pointer">
+                          {sidebarStats.pendingClaimsCount} pending photo claim
+                          {sidebarStats.pendingClaimsCount === 1 ? '' : 's'} awaiting review
+                        </Link>
+                      </DropdownMenuItem>
+                    ) : (
+                      <div className="px-2 py-3 text-xs text-muted-foreground">
+                        You&apos;re all caught up. No pending alerts.
+                      </div>
+                    )}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem asChild>
+                      <Link href="/organizer/dashboard" className="cursor-pointer">
+                        View dashboard activity
+                      </Link>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
                 <ThemeToggle />
               </div>
             </div>
