@@ -23,6 +23,7 @@ import { toast } from 'sonner';
 import type { Event } from '@/lib/types';
 import { EventUploadPolicySettings } from '@/components/event-upload-policy-settings';
 import { getGuestUploadLinkStatus } from '@/lib/upload-link-status';
+import { getUploadUrl } from '@/lib/upload-links';
 
 function getStatusColor(status: string) {
   switch (status) {
@@ -35,13 +36,6 @@ function getStatusColor(status: string) {
     default:
       return 'bg-gray-500';
   }
-}
-
-function getUploadUrl(eventId: string): string {
-  if (typeof window !== 'undefined') {
-    return `${window.location.origin}/upload/${eventId}`;
-  }
-  return `/upload/${eventId}`;
 }
 
 function getBudgetStatus(event: Event): { label: string; color: string } {

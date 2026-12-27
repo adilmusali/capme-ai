@@ -43,6 +43,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Event } from '@/lib/types';
+import { getUploadUrl } from '@/lib/upload-links';
 
 export default function AdminEventsPage() {
   return (
@@ -718,11 +719,4 @@ function getStatusColor(status: string) {
     default:
       return 'bg-gray-500';
   }
-}
-
-function getUploadUrl(eventId: string): string {
-  if (typeof window !== 'undefined') {
-    return `${window.location.origin}/upload/${eventId}`;
-  }
-  return `/upload/${eventId}`;
 }

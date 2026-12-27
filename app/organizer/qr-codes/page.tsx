@@ -16,27 +16,7 @@ import { useOrganizerModals } from '@/components/organizer-modals-context';
 import { toast } from 'sonner';
 import type { Event } from '@/lib/types';
 import { getUploadUrl } from '@/lib/upload-links';
-
-function downloadQr(elementId: string, fileName: string) {
-  const svg = document.getElementById(elementId);
-  if (!svg) return;
-  const svgData = new XMLSerializer().serializeToString(svg);
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
-  const img = new Image();
-  img.onload = () => {
-    canvas.width = img.width;
-    canvas.height = img.height;
-    ctx?.drawImage(img, 0, 0);
-    const png = canvas.toDataURL('image/png');
-    const a = document.createElement('a');
-    a.href = png;
-    a.download = fileName.endsWith('.png') ? fileName : `${fileName.replace(/\s+/g, '-')}.png`;
-    a.click();
-    toast.success('QR code downloaded');
-  };
-  img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgData)));
-}
+import { downloadQrSvgAsPng } from '@/lib/qr-download';
 
 export default function OrganizerQrCodesPage() {
   const [events, setEvents] = useState<Event[]>([]);
@@ -149,7 +129,12 @@ export default function OrganizerQrCodesPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => downloadQr(`qr-${event.id}`, `qr-${event.name.replace(/\s+/g, '-')}.png`)}
+                      onClick={() =>
+                        downloadQrSvgAsPng(
+                          `qr-${event.id}`,
+                          `qr-${event.name.replace(/\s+/g, '-')}.png`
+                        )
+                      }
                     >
                       <Download className="w-4 h-4" />
                     </Button>
@@ -209,7 +194,10 @@ export default function OrganizerQrCodesPage() {
                   variant="outline"
                   className="flex-1"
                   onClick={() => {
-                    downloadQr(`qr-modal-${selectedEvent.id}`, `qr-${selectedEvent.name.replace(/\s+/g, '-')}.png`);
+                    downloadQrSvgAsPng(
+                      `qr-modal-${selectedEvent.id}`,
+                      `qr-${selectedEvent.name.replace(/\s+/g, '-')}.png`
+                    );
                     setSelectedEvent(null);
                   }}
                 >

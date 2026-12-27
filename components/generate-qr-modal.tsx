@@ -24,34 +24,8 @@ import { toast } from 'sonner';
 import type { Event } from '@/lib/types';
 import { getCreatedEvents } from '@/lib/organizer-events-storage';
 import { MOCK_EVENTS } from '@/lib/mock-data';
-
-function getUploadUrl(eventId: string): string {
-  if (typeof window !== 'undefined') {
-    return `${window.location.origin}/upload/${eventId}`;
-  }
-  return `/upload/${eventId}`;
-}
-
-function downloadQr(elementId: string, fileName: string) {
-  const svg = document.getElementById(elementId);
-  if (!svg) return;
-  const svgData = new XMLSerializer().serializeToString(svg);
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
-  const img = new Image();
-  img.onload = () => {
-    canvas.width = img.width;
-    canvas.height = img.height;
-    ctx?.drawImage(img, 0, 0);
-    const png = canvas.toDataURL('image/png');
-    const a = document.createElement('a');
-    a.href = png;
-    a.download = fileName.endsWith('.png') ? fileName : `${fileName.replace(/\s+/g, '-')}.png`;
-    a.click();
-    toast.success('QR code downloaded');
-  };
-  img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgData)));
-}
+import { getUploadUrl } from '@/lib/upload-links';
+import { downloadQrSvgAsPng } from '@/lib/qr-download';
 
 export function GenerateQRModal() {
   const { generateQROpen, closeGenerateQR } = useOrganizerModals();
@@ -131,7 +105,7 @@ export function GenerateQRModal() {
                   variant="outline"
                   className="flex-1"
                   onClick={() =>
-                    downloadQr(
+                    downloadQrSvgAsPng(
                       'qr-modal-generate-main',
                       `qr-${selectedEvent.name.replace(/\s+/g, '-')}.png`
                     )
