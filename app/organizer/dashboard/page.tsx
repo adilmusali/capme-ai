@@ -23,9 +23,13 @@ import Link from 'next/link';
 import { useOrganizerModals } from '@/components/organizer-modals-context';
 import { OverviewChart } from '@/components/overview-chart';
 import { RecentActivity, type ActivityItem } from '@/components/recent-activity';
-import type { Event } from '@/lib/types';
-import type { Payment } from '@/lib/types';
-import type { Claim } from '@/lib/types';
+import type { Event, Payment, Claim } from '@/lib/types';
+import {
+  ANALYTICS_TIME_RANGES,
+  filterByTimeRange,
+  formatPeriodDelta,
+  type AnalyticsTimeRange,
+} from '@/lib/analytics';
 
 function formatRelativeTime(dateStr: string): string {
   const d = new Date(dateStr);
@@ -42,7 +46,7 @@ function formatRelativeTime(dateStr: string): string {
 }
 
 export default function OrganizerDashboard() {
-  const [timeRange, setTimeRange] = useState('7d');
+  const [timeRange, setTimeRange] = useState<AnalyticsTimeRange>('30d');
   const { openCreateEvent, openGenerateQR } = useOrganizerModals();
 
   const [events, setEvents] = useState<Event[]>([]);
@@ -85,9 +89,33 @@ export default function OrganizerDashboard() {
   }, []);
 
   const succeededPayments = useMemo(() => payments.filter((p) => p.status === 'succeeded'), [payments]);
-  const totalRevenue = useMemo(() => events.reduce((s, e) => s + (e.revenue ?? 0), 0), [events]);
-  const totalPhotos = useMemo(() => events.reduce((s, e) => s + (e.uploads ?? 0), 0), [events]);
-  const photoDownloads = useMemo(() => succeededPayments.length, [succeededPayments]);
+  const eventWindows = useMemo(
+    () => filterByTimeRange(events, (e) => e.date, timeRange),
+    [events, timeRange]
+  );
+  const paymentWindows = useMemo(
+    () => filterByTimeRange(succeededPayments, (p) => p.createdAt, timeRange),
+    [succeededPayments, timeRange]
+  );
+
+  const totalRevenue = useMemo(
+    () => paymentWindows.current.reduce((s, p) => s + p.amount, 0),
+    [paymentWindows]
+  );
+  const prevRevenue = useMemo(
+    () => paymentWindows.previous.reduce((s, p) => s + p.amount, 0),
+    [paymentWindows]
+  );
+  const totalPhotos = useMemo(
+    () => eventWindows.current.reduce((s, e) => s + (e.uploads ?? 0), 0),
+    [eventWindows]
+  );
+  const prevPhotos = useMemo(
+    () => eventWindows.previous.reduce((s, e) => s + (e.uploads ?? 0), 0),
+    [eventWindows]
+  );
+  const photoDownloads = paymentWindows.current.length;
+  const prevDownloads = paymentWindows.previous.length;
   const activeEvents = useMemo(() => events.filter((e) => e.status === 'active').length, [events]);
   const pendingClaims = useMemo(() => claims.filter((c) => c.status === 'pending').length, [claims]);
   const thisMonthRevenue = useMemo(() => {
@@ -104,43 +132,55 @@ export default function OrganizerDashboard() {
   const successRate =
     totalClaimsForRate > 0 ? Math.round((approvedOrPaidClaims / totalClaimsForRate) * 1000) / 10 : 0;
 
-  const stats = useMemo(
-    () => [
+  const stats = useMemo(() => {
+    const eventsDelta = formatPeriodDelta(eventWindows.current.length, eventWindows.previous.length);
+    const photosDelta = formatPeriodDelta(totalPhotos, prevPhotos);
+    const revDelta = formatPeriodDelta(totalRevenue, prevRevenue);
+    const downloadsDelta = formatPeriodDelta(photoDownloads, prevDownloads);
+
+    return [
       {
-        title: 'My Events',
-        value: String(events.length),
-        change: '',
-        changeType: 'positive' as const,
+        title: 'Events in Range',
+        value: String(eventWindows.current.length),
+        change: eventsDelta.label,
+        changeType: eventsDelta.changeType,
         icon: Calendar,
         color: 'text-blue-500',
       },
       {
         title: 'Total Photos',
         value: totalPhotos.toLocaleString(),
-        change: '',
-        changeType: 'positive' as const,
+        change: photosDelta.label,
+        changeType: photosDelta.changeType,
         icon: Camera,
         color: 'text-purple-500',
       },
       {
         title: 'Revenue Earned',
         value: `$${totalRevenue.toFixed(2)}`,
-        change: '',
-        changeType: 'positive' as const,
+        change: revDelta.label,
+        changeType: revDelta.changeType,
         icon: DollarSign,
         color: 'text-green-500',
       },
       {
         title: 'Photo Downloads',
         value: String(photoDownloads),
-        change: '',
-        changeType: 'positive' as const,
+        change: downloadsDelta.label,
+        changeType: downloadsDelta.changeType,
         icon: Eye,
         color: 'text-orange-500',
       },
-    ],
-    [events.length, totalPhotos, totalRevenue, photoDownloads]
-  );
+    ];
+  }, [
+    eventWindows,
+    totalPhotos,
+    prevPhotos,
+    totalRevenue,
+    prevRevenue,
+    photoDownloads,
+    prevDownloads,
+  ]);
 
   const quickStats = useMemo(
     () => [
@@ -249,12 +289,7 @@ export default function OrganizerDashboard() {
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium">Time Range:</span>
           <div className="flex gap-1">
-            {[
-              { label: '7D', value: '7d' },
-              { label: '30D', value: '30d' },
-              { label: '90D', value: '90d' },
-              { label: '1Y', value: '1y' }
-            ].map((range) => (
+            {ANALYTICS_TIME_RANGES.map((range) => (
               <Button
                 key={range.value}
                 variant={timeRange === range.value ? "default" : "outline"}
@@ -306,7 +341,7 @@ export default function OrganizerDashboard() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <OverviewChart events={chartEvents} />
+              <OverviewChart events={chartEvents} timeRange={timeRange} />
             </CardContent>
           </Card>
 

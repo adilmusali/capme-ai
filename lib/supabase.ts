@@ -80,6 +80,48 @@ export type Database = {
         };
         Relationships: [];
       };
+      user_settings: {
+        Row: {
+          user_id: string;
+          brand_color: string;
+          logo_url: string | null;
+          watermark_enabled: boolean;
+          watermark_text: string;
+          watermark_opacity: number;
+          notify_new_uploads: boolean;
+          notify_new_claims: boolean;
+          notify_new_users: boolean;
+          notify_system_alerts: boolean;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          brand_color?: string;
+          logo_url?: string | null;
+          watermark_enabled?: boolean;
+          watermark_text?: string;
+          watermark_opacity?: number;
+          notify_new_uploads?: boolean;
+          notify_new_claims?: boolean;
+          notify_new_users?: boolean;
+          notify_system_alerts?: boolean;
+          updated_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          brand_color?: string;
+          logo_url?: string | null;
+          watermark_enabled?: boolean;
+          watermark_text?: string;
+          watermark_opacity?: number;
+          notify_new_uploads?: boolean;
+          notify_new_claims?: boolean;
+          notify_new_users?: boolean;
+          notify_system_alerts?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       events: {
         Row: {
           id: string;

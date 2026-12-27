@@ -21,6 +21,16 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import {
   Images,
   Search,
   Filter,
@@ -48,6 +58,7 @@ export interface MediaLibraryViewProps {
   cardClassName?: string;
   emptyFilterMessage?: string;
   emptyMessage?: string;
+  onMediaDeleted?: () => void | Promise<void>;
 }
 
 export function MediaLibraryView(props: MediaLibraryViewProps) {
@@ -66,6 +77,7 @@ function MediaLibraryViewInner({
   cardClassName,
   emptyFilterMessage = 'No media matches your filters.',
   emptyMessage = 'No media has been uploaded yet.',
+  onMediaDeleted,
 }: MediaLibraryViewProps) {
   const searchParams = useSearchParams();
   const eventFromUrl = searchParams.get('event') ?? '';
@@ -80,6 +92,9 @@ function MediaLibraryViewInner({
   const [selectedEvent, setSelectedEvent] = useState('all');
   const [selectedType, setSelectedType] = useState('all');
   const [selectedMedia, setSelectedMedia] = useState<MediaFile | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<MediaFile | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   const fetchMedia = useCallback(async (eventIds: string[]) => {
     if (eventIds.length === 0) {
@@ -174,10 +189,54 @@ function MediaLibraryViewInner({
     return matchesSearch && matchesEvent && matchesType;
   });
 
-  const handleDeleteMedia = (id: string) => {
-    setMediaFiles((prev) => prev.filter((m) => m.id !== id));
-    setSelectedMedia(null);
-    toast.success('Media file removed');
+  const confirmDeleteMedia = async () => {
+    const target = deleteTarget;
+    if (!target) return;
+
+    setDeleteTarget(null);
+    setDeletingId(target.id);
+    try {
+      const res = await fetch(`/api/uploads/${encodeURIComponent(target.id)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(typeof data?.error === 'string' ? data.error : 'Failed to delete media file');
+      }
+      setMediaFiles((prev) => prev.filter((m) => m.id !== target.id));
+      if (selectedMedia?.id === target.id) {
+        setSelectedMedia(null);
+      }
+      toast.success('Media file deleted');
+      await onMediaDeleted?.();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete media file');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const handleDownloadMedia = async (media: MediaFile) => {
+    if (!media.url) return;
+    setDownloadingId(media.id);
+    try {
+      const res = await fetch(media.url);
+      if (!res.ok) throw new Error('Download failed');
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objectUrl;
+      a.download = media.filename || 'media';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch {
+      // Fallback when cross-origin storage headers block direct blob fetches.
+      window.open(media.url, '_blank', 'noopener,noreferrer');
+    } finally {
+      setDownloadingId(null);
+    }
   };
 
   return (
@@ -328,17 +387,28 @@ function MediaLibraryViewInner({
                       <Button
                         size="sm"
                         variant="secondary"
+                        disabled={downloadingId === media.id}
+                        onClick={() => void handleDownloadMedia(media)}
                         aria-label={`Download ${media.filename}`}
                       >
-                        <Download className="w-4 h-4" />
+                        {downloadingId === media.id ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Download className="w-4 h-4" />
+                        )}
                       </Button>
                       <Button
                         size="sm"
                         variant="secondary"
-                        onClick={() => handleDeleteMedia(media.id)}
+                        disabled={deletingId === media.id}
+                        onClick={() => setDeleteTarget(media)}
                         aria-label={`Delete ${media.filename}`}
                       >
-                        <Trash2 className="w-4 h-4" />
+                        {deletingId === media.id ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-4 h-4" />
+                        )}
                       </Button>
                     </div>
                   </div>
@@ -423,20 +493,30 @@ function MediaLibraryViewInner({
                 </div>
               </div>
               <div className="flex gap-2">
-                <Button variant="outline" className="flex-1">
-                  <Download className="w-4 h-4 mr-2" />
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  disabled={downloadingId === selectedMedia.id}
+                  onClick={() => void handleDownloadMedia(selectedMedia)}
+                >
+                  {downloadingId === selectedMedia.id ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <Download className="w-4 h-4 mr-2" />
+                  )}
                   Download
-                </Button>
-                <Button variant="outline" className="flex-1">
-                  <Users className="w-4 h-4 mr-2" />
-                  View Faces
                 </Button>
                 <Button
                   variant="destructive"
                   className="flex-1"
-                  onClick={() => handleDeleteMedia(selectedMedia.id)}
+                  disabled={deletingId === selectedMedia.id}
+                  onClick={() => setDeleteTarget(selectedMedia)}
                 >
-                  <Trash2 className="w-4 h-4 mr-2" />
+                  {deletingId === selectedMedia.id ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-4 h-4 mr-2" />
+                  )}
                   Delete
                 </Button>
               </div>
@@ -444,6 +524,30 @@ function MediaLibraryViewInner({
           )}
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Media File</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteTarget
+                ? `Permanently delete "${deleteTarget.filename}" from ${deleteTarget.eventName || 'this event'}? This removes the file from storage and cannot be undone.`
+                : ''}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                void confirmDeleteMedia();
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Delete File
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
