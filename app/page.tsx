@@ -4,6 +4,13 @@ import { useState, useRef, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { 
   Camera, 
   Search, 
@@ -19,13 +26,15 @@ import {
   Facebook,
   Instagram,
   Linkedin,
-  Twitter
+  Twitter,
+  QrCode
 } from 'lucide-react';
 import Link from 'next/link';
 import { ThemeToggle } from '@/components/theme-toggle';
 
 export default function Home() {
   const [hoveredFeature, setHoveredFeature] = useState<number | null>(null);
+  const [demoOpen, setDemoOpen] = useState(false);
   const [statsInView, setStatsInView] = useState(false);
   const [featuresInView, setFeaturesInView] = useState(false);
   const statsRef = useRef<HTMLDivElement>(null);
@@ -157,7 +166,7 @@ export default function Home() {
                 <ArrowRight className="w-5 h-5 ml-2" />
               </Button>
             </Link>
-            <Button variant="outline" size="lg">
+            <Button variant="outline" size="lg" onClick={() => setDemoOpen(true)}>
               <Play className="w-5 h-5 mr-2" />
               Watch Demo
             </Button>
@@ -333,30 +342,34 @@ export default function Home() {
                   href="https://www.facebook.com/capmeai" 
                   target="_blank" 
                   rel="noopener noreferrer"
+                  aria-label="Capme.ai on Facebook"
                   className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white hover:bg-blue-700 transition-colors"
                 >
                   <Facebook className="w-4 h-4" />
                 </a>
                 <a 
-                  href="http://instagram.com/capmeai" 
+                  href="https://instagram.com/capmeai" 
                   target="_blank" 
                   rel="noopener noreferrer"
+                  aria-label="Capme.ai on Instagram"
                   className="w-8 h-8 rounded-full bg-pink-600 flex items-center justify-center text-white hover:bg-pink-700 transition-colors"
                 >
                   <Instagram className="w-4 h-4" />
                 </a>
                 <a 
-                  href="http://linkedin.com/company/capmeai" 
+                  href="https://linkedin.com/company/capmeai" 
                   target="_blank" 
                   rel="noopener noreferrer"
+                  aria-label="Capme.ai on LinkedIn"
                   className="w-8 h-8 rounded-full bg-blue-700 flex items-center justify-center text-white hover:bg-blue-800 transition-colors"
                 >
                   <Linkedin className="w-4 h-4" />
                 </a>
                 <a 
-                  href="http://x.com/capmeai" 
+                  href="https://x.com/capmeai" 
                   target="_blank" 
                   rel="noopener noreferrer"
+                  aria-label="Capme.ai on X"
                   className="w-8 h-8 rounded-full bg-black flex items-center justify-center text-white hover:bg-gray-800 transition-colors"
                 >
                   <Twitter className="w-4 h-4" />
@@ -381,8 +394,7 @@ export default function Home() {
               <ul className="space-y-2 text-sm text-gray-600 dark:text-gray-300">
                 <li><Link href="/about" className="hover:text-purple-600">About Us</Link></li>
                 <li><Link href="/contact" className="hover:text-purple-600">Contact</Link></li>
-                <li><Link href="/careers" className="hover:text-purple-600">Careers</Link></li>
-                <li><Link href="/blog" className="hover:text-purple-600">Blog</Link></li>
+                <li><Link href="/support" className="hover:text-purple-600">Support</Link></li>
               </ul>
             </div>
 
@@ -408,6 +420,75 @@ export default function Home() {
           </div>
         </div>
       </footer>
+
+      <Dialog open={demoOpen} onOpenChange={setDemoOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>How Capme.ai Works</DialogTitle>
+            <DialogDescription>
+              From event QR code to personalized photo downloads in four quick steps
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg bg-purple-100 dark:bg-purple-900/40 flex items-center justify-center shrink-0">
+                <QrCode className="w-5 h-5 text-purple-600 dark:text-purple-300" />
+              </div>
+              <div>
+                <p className="font-medium text-sm">1. Create an Event &amp; Share QR Codes</p>
+                <p className="text-xs text-muted-foreground">
+                  Organizers generate dedicated upload and photo-search QR codes with optional passcodes and limits.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center shrink-0">
+                <Upload className="w-5 h-5 text-blue-600 dark:text-blue-300" />
+              </div>
+              <div>
+                <p className="font-medium text-sm">2. Guests &amp; Photographers Upload Media</p>
+                <p className="text-xs text-muted-foreground">
+                  Anyone at the event scans the QR code to drop high-res photos and videos right from their phone.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg bg-cyan-100 dark:bg-cyan-900/40 flex items-center justify-center shrink-0">
+                <Sparkles className="w-5 h-5 text-cyan-600 dark:text-cyan-300" />
+              </div>
+              <div>
+                <p className="font-medium text-sm">3. Match Your Photos with a Selfie</p>
+                <p className="text-xs text-muted-foreground">
+                  Guests select their event, upload a quick selfie, and preview every photo they appear in.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg bg-green-100 dark:bg-green-900/40 flex items-center justify-center shrink-0">
+                <Download className="w-5 h-5 text-green-600 dark:text-green-300" />
+              </div>
+              <div>
+                <p className="font-medium text-sm">4. Instant ZIP Download</p>
+                <p className="text-xs text-muted-foreground">
+                  Complete checkout via Stripe and download all matched files together in a single ZIP archive.
+                </p>
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2 pt-2">
+            <Link href="/find-photos" className="flex-1" onClick={() => setDemoOpen(false)}>
+              <Button className="w-full bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white">
+                Try Photo Search
+              </Button>
+            </Link>
+            <Link href="/upload-event-photos" className="flex-1" onClick={() => setDemoOpen(false)}>
+              <Button variant="outline" className="w-full">
+                Upload Event Photos
+              </Button>
+            </Link>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

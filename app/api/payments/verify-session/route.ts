@@ -50,6 +50,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       verified: true,
       paid: true,
+      claimId: metadata.claimId ?? null,
       eventName: metadata.eventName ?? '',
       matchCount: parseInt(metadata.matchCount ?? '0', 10) || 0,
       email: rawEmail ? maskEmail(rawEmail) : '',

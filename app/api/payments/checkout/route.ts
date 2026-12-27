@@ -7,10 +7,7 @@ import { createServerSupabaseClient, createServiceRoleClient } from '@/lib/supab
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { jsonError } from '@/lib/api-response';
 import { logger } from '@/lib/logger';
-
-const AMOUNT_PRICE = 399; // $3.99 in cents
-const AMOUNT_TAX = 32; // $0.32 in cents
-const TOTAL_CENTS = AMOUNT_PRICE + AMOUNT_TAX;
+import { TOTAL_CHECKOUT_CENTS } from '@/lib/pricing';
 
 const checkoutBodySchema = z.object({
   eventId: z.string().uuid('Invalid eventId'),
@@ -118,7 +115,7 @@ export async function POST(request: NextRequest) {
               description: `${resolvedMatchCount} photos and videos from your event`,
               images: [],
             },
-            unit_amount: TOTAL_CENTS,
+            unit_amount: TOTAL_CHECKOUT_CENTS,
           },
           quantity: 1,
         },

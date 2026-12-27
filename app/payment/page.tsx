@@ -8,19 +8,32 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
-import { 
-  CreditCard, 
+import {
+  CreditCard,
   Download,
   ArrowLeft,
   Shield,
   CheckCircle,
-  Mail,
-  Package
+  Package,
 } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { GuestHeader } from '@/components/guest-header';
+import {
+  COLLECTION_PRICE_CENTS,
+  PROCESSING_FEE_CENTS,
+  TOTAL_CHECKOUT_CENTS,
+  formatCents,
+  resolveMediaCounts,
+} from '@/lib/pricing';
+
+interface VerifiedPaymentData {
+  claimId: string | null;
+  eventName: string;
+  matchCount: number;
+  email: string;
+}
 
 export default function PaymentPage() {
   return (
@@ -33,23 +46,28 @@ export default function PaymentPage() {
 function PaymentPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  
+
   const [email, setEmail] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [paymentCompleted, setPaymentCompleted] = useState(false);
   const [verifying, setVerifying] = useState(false);
-  const [successData, setSuccessData] = useState<{ eventName: string; matchCount: number; email: string } | null>(null);
-  
+  const [successData, setSuccessData] = useState<VerifiedPaymentData | null>(null);
+
   const eventId = searchParams.get('event') || '';
+  const claimId = searchParams.get('claimId') || '';
   const eventName = searchParams.get('eventName') || 'Event';
-  const matchCount = parseInt(searchParams.get('matches') || '0');
+  const matchCount = parseInt(searchParams.get('matches') || '0', 10) || 0;
+  const photosParam = searchParams.get('photos');
+  const videosParam = searchParams.get('videos');
   const successParam = searchParams.get('success');
   const sessionId = searchParams.get('session_id');
   const canceled = searchParams.get('canceled');
-  
-  const price = 3.99;
-  const tax = 0.32;
-  const total = price + tax;
+
+  const { photoCount, videoCount } = resolveMediaCounts(
+    matchCount,
+    photosParam !== null ? parseInt(photosParam, 10) : undefined,
+    videosParam !== null ? parseInt(videosParam, 10) : undefined
+  );
 
   useEffect(() => {
     if (!eventId || matchCount === 0) {
@@ -66,9 +84,10 @@ function PaymentPageInner() {
           if (data.verified && data.paid) {
             setPaymentCompleted(true);
             setSuccessData({
+              claimId: typeof data.claimId === 'string' && data.claimId ? data.claimId : null,
               eventName: data.eventName || eventName,
               matchCount: data.matchCount || matchCount,
-              email: data.email || email,
+              email: data.email || '',
             });
             toast.success('Payment successful!');
           }
@@ -76,7 +95,7 @@ function PaymentPageInner() {
         .catch(() => toast.error('Could not verify payment'))
         .finally(() => setVerifying(false));
     }
-  }, [successParam, sessionId, paymentCompleted, verifying, eventName, matchCount, email]);
+  }, [successParam, sessionId, paymentCompleted, verifying, eventName, matchCount]);
 
   useEffect(() => {
     if (canceled === '1') {
@@ -98,15 +117,19 @@ function PaymentPageInner() {
     setIsProcessing(true);
 
     try {
+      const payload: Record<string, unknown> = {
+        eventId,
+        matchCount,
+        userEmail: email.trim(),
+      };
+      if (claimId) {
+        payload.claimId = claimId;
+      }
+
       const res = await fetch('/api/payments/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          eventId,
-          eventName: decodeURIComponent(eventName),
-          matchCount,
-          userEmail: email,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
 
@@ -141,45 +164,56 @@ function PaymentPageInner() {
   }
 
   if (paymentCompleted) {
-    const displayEmail = successData?.email || email;
+    const displayEmail = successData?.email || '';
     const displayMatchCount = successData?.matchCount ?? matchCount;
+    const downloadUrl =
+      successData?.claimId && sessionId
+        ? `/api/claims/${encodeURIComponent(successData.claimId)}/download?session_id=${encodeURIComponent(sessionId)}`
+        : null;
 
     return (
       <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
         <GuestHeader right={<ThemeToggle />} />
         <div className="container mx-auto px-4 py-16">
           <div className="max-w-2xl mx-auto text-center">
-            <div className="w-20 h-20 mx-auto mb-8 rounded-full bg-gradient-to-r from-green-400 to-green-600 flex items-center justify-center animate-pulse">
+            <div className="w-20 h-20 mx-auto mb-8 rounded-full bg-gradient-to-r from-green-400 to-green-600 flex items-center justify-center">
               <CheckCircle className="w-12 h-12 text-white" />
             </div>
 
             <Card className="glass-effect border-0 mb-8">
               <CardHeader>
-                <CardTitle className="text-3xl font-bold mb-4">
-                  Payment Successful!
-                </CardTitle>
+                <CardTitle className="text-3xl font-bold mb-4">Payment Successful!</CardTitle>
                 <CardDescription className="text-lg">
-                  Your photos are being prepared for download
+                  Your purchase for {successData?.eventName || decodeURIComponent(eventName)} is confirmed
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
-                <div className="bg-gradient-to-r from-purple-100 to-cyan-100 dark:from-purple-900/20 dark:to-cyan-900/20 rounded-lg p-6">
-                  <div className="flex items-center gap-3 mb-4">
-                    <Mail className="w-5 h-5 text-purple-600" />
-                    <h3 className="font-semibold">Check Your Email</h3>
-                  </div>
-                  <p className="text-sm text-gray-600 dark:text-gray-300">
-                    {displayEmail ? (
+                <div className="bg-gradient-to-r from-purple-100 to-cyan-100 dark:from-purple-900/20 dark:to-cyan-900/20 rounded-lg p-6 space-y-4">
+                  <p className="text-sm text-gray-700 dark:text-gray-200">
+                    {downloadUrl ? (
                       <>
-                        We&apos;ve sent a download link to <strong>{displayEmail}</strong>.
-                        The ZIP file contains all {displayMatchCount} photos and videos where your face was detected.
+                        Your archive with {displayMatchCount} matched file
+                        {displayMatchCount === 1 ? '' : 's'} is ready to download immediately.
                       </>
                     ) : (
                       <>
-                        Your purchase is complete. A download link will be sent to your email with all {displayMatchCount} photos and videos.
+                        Your Stripe payment is confirmed
+                        {displayEmail ? ` for ${displayEmail}` : ''}. Keep your Stripe receipt for
+                        reference.
                       </>
                     )}
                   </p>
+                  {downloadUrl && (
+                    <a href={downloadUrl} className="inline-block">
+                      <Button
+                        size="lg"
+                        className="bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white"
+                      >
+                        <Download className="w-5 h-5 mr-2" />
+                        Download ZIP Now
+                      </Button>
+                    </a>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-4 text-center">
@@ -197,9 +231,9 @@ function PaymentPageInner() {
               </CardContent>
             </Card>
 
-            <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
               <Link href="/find-photos">
-                <Button size="lg" className="bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white">
+                <Button variant="outline" size="lg">
                   Find More Photos
                 </Button>
               </Link>
@@ -221,7 +255,6 @@ function PaymentPageInner() {
 
       <div className="container mx-auto px-4 py-8">
         <div className="max-w-4xl mx-auto">
-          {/* Back Button */}
           <Link href="/find-photos">
             <Button variant="outline" className="mb-6">
               <ArrowLeft className="w-4 h-4 mr-2" />
@@ -230,7 +263,6 @@ function PaymentPageInner() {
           </Link>
 
           <div className="grid lg:grid-cols-2 gap-8">
-            {/* Order Summary */}
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -242,56 +274,54 @@ function PaymentPageInner() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
-                {/* Event Details */}
                 <div className="bg-gradient-to-r from-purple-100 to-cyan-100 dark:from-purple-900/20 dark:to-cyan-900/20 rounded-lg p-4">
                   <h3 className="font-semibold mb-2">{decodeURIComponent(eventName)}</h3>
                   <p className="text-sm text-gray-600 dark:text-gray-300">
-                    {matchCount} photos and videos containing your face
+                    {matchCount} matched {matchCount === 1 ? 'file' : 'files'} containing your face
                   </p>
                 </div>
 
-                {/* Package Contents */}
                 <div>
                   <h4 className="font-medium mb-3">What&apos;s Included:</h4>
                   <ul className="space-y-2 text-sm">
                     <li className="flex items-center gap-2">
                       <CheckCircle className="w-4 h-4 text-green-500" />
-                      High-resolution photos ({Math.floor(matchCount * 0.8)} files)
+                      High-resolution photos ({photoCount} {photoCount === 1 ? 'file' : 'files'})
+                    </li>
+                    {videoCount > 0 && (
+                      <li className="flex items-center gap-2">
+                        <CheckCircle className="w-4 h-4 text-green-500" />
+                        Videos ({videoCount} {videoCount === 1 ? 'file' : 'files'})
+                      </li>
+                    )}
+                    <li className="flex items-center gap-2">
+                      <CheckCircle className="w-4 h-4 text-green-500" />
+                      Packaged in a single ZIP download
                     </li>
                     <li className="flex items-center gap-2">
                       <CheckCircle className="w-4 h-4 text-green-500" />
-                      Videos ({Math.floor(matchCount * 0.2)} files)
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle className="w-4 h-4 text-green-500" />
-                      Organized in ZIP format
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle className="w-4 h-4 text-green-500" />
-                      Instant email delivery
+                      Direct download immediately after Stripe checkout
                     </li>
                   </ul>
                 </div>
 
-                {/* Pricing */}
                 <div className="space-y-3">
                   <Separator />
                   <div className="flex justify-between">
                     <span>Photo Collection</span>
-                    <span>${price.toFixed(2)}</span>
+                    <span>{formatCents(COLLECTION_PRICE_CENTS)}</span>
                   </div>
                   <div className="flex justify-between text-sm text-gray-500">
                     <span>Processing Fee</span>
-                    <span>${tax.toFixed(2)}</span>
+                    <span>{formatCents(PROCESSING_FEE_CENTS)}</span>
                   </div>
                   <Separator />
                   <div className="flex justify-between font-bold text-lg">
                     <span>Total</span>
-                    <span>${total.toFixed(2)}</span>
+                    <span>{formatCents(TOTAL_CHECKOUT_CENTS)}</span>
                   </div>
                 </div>
 
-                {/* Security Notice */}
                 <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-4 flex items-start gap-3">
                   <Shield className="w-5 h-5 text-blue-500 flex-shrink-0 mt-0.5" />
                   <div className="text-sm">
@@ -299,15 +329,13 @@ function PaymentPageInner() {
                       Secure & Private
                     </p>
                     <p className="text-blue-700 dark:text-blue-300">
-                      Your photos are processed securely and permanently deleted after 30 days. 
-                      Payment processed by Stripe.
+                      Payments are processed securely by Stripe.
                     </p>
                   </div>
                 </div>
               </CardContent>
             </Card>
 
-            {/* Payment Form */}
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -315,7 +343,7 @@ function PaymentPageInner() {
                   Payment Details
                 </CardTitle>
                 <CardDescription>
-                  Enter your email to continue to secure checkout
+                  Enter your email to continue to secure Stripe checkout
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
@@ -331,12 +359,13 @@ function PaymentPageInner() {
                     disabled={isProcessing}
                   />
                   <p className="text-xs text-gray-500 mt-1">
-                    Download link will be sent to this email. You&apos;ll enter payment details on the next page.
+                    Used for your Stripe receipt. You&apos;ll enter card details on Stripe&apos;s
+                    hosted checkout page.
                   </p>
                 </div>
 
-                <Button 
-                  onClick={handlePayment}
+                <Button
+                  onClick={() => void handlePayment()}
                   disabled={isProcessing || !email}
                   className="w-full bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white"
                   size="lg"
@@ -349,7 +378,7 @@ function PaymentPageInner() {
                   ) : (
                     <>
                       <Download className="w-5 h-5 mr-2" />
-                      Pay ${total.toFixed(2)} & Download
+                      Pay {formatCents(TOTAL_CHECKOUT_CENTS)} & Download
                     </>
                   )}
                 </Button>
