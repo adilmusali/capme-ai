@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { getPublicSupabaseEnv } from '@/lib/env';
 import { logger } from '@/lib/logger';
+import type { FaceBoundingBox, UploadIndexingStatus } from '@/lib/types';
 
 const PLACEHOLDER_SUPABASE_URL = 'https://your-project.supabase.co';
 const PLACEHOLDER_SUPABASE_KEY = 'your-anon-key';
@@ -205,6 +206,9 @@ export type Database = {
           faces_detected: string[];
           uploader_name: string | null;
           uploader_email: string | null;
+          indexing_status: UploadIndexingStatus;
+          indexed_at: string | null;
+          indexing_error: string | null;
           created_at: string;
         };
         Insert: {
@@ -215,6 +219,9 @@ export type Database = {
           faces_detected?: string[];
           uploader_name?: string | null;
           uploader_email?: string | null;
+          indexing_status?: UploadIndexingStatus;
+          indexed_at?: string | null;
+          indexing_error?: string | null;
           created_at?: string;
         };
         Update: {
@@ -225,6 +232,9 @@ export type Database = {
           faces_detected?: string[];
           uploader_name?: string | null;
           uploader_email?: string | null;
+          indexing_status?: UploadIndexingStatus;
+          indexed_at?: string | null;
+          indexing_error?: string | null;
           created_at?: string;
         };
         Relationships: [
@@ -266,26 +276,53 @@ export type Database = {
       faces: {
         Row: {
           id: string;
-          face_id: string;
-          vector: number[];
-          media_id: string;
+          event_id: string;
+          upload_id: string;
+          rekognition_collection_id: string;
+          rekognition_face_id: string;
+          rekognition_image_id: string | null;
+          bounding_box: FaceBoundingBox;
+          confidence: number;
           created_at: string;
         };
         Insert: {
           id?: string;
-          face_id: string;
-          vector: number[];
-          media_id: string;
+          event_id: string;
+          upload_id: string;
+          rekognition_collection_id: string;
+          rekognition_face_id: string;
+          rekognition_image_id?: string | null;
+          bounding_box?: FaceBoundingBox;
+          confidence: number;
           created_at?: string;
         };
         Update: {
           id?: string;
-          face_id?: string;
-          vector?: number[];
-          media_id?: string;
+          event_id?: string;
+          upload_id?: string;
+          rekognition_collection_id?: string;
+          rekognition_face_id?: string;
+          rekognition_image_id?: string | null;
+          bounding_box?: FaceBoundingBox;
+          confidence?: number;
           created_at?: string;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: 'faces_event_id_fkey';
+            columns: ['event_id'];
+            isOneToOne: false;
+            referencedRelation: 'events';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'faces_upload_id_fkey';
+            columns: ['upload_id'];
+            isOneToOne: false;
+            referencedRelation: 'uploads';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       claims: {
         Row: {

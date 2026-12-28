@@ -55,6 +55,33 @@ export interface Event {
   uploadPasscodeRequired: boolean;
 }
 
+/** Background face-indexing lifecycle state stored on public.uploads. */
+export type UploadIndexingStatus = 'pending' | 'processing' | 'indexed' | 'skipped' | 'failed';
+
+/** Normalized face bounding box coordinates (0 to 1 ratios relative to image dimensions). */
+export interface FaceBoundingBox {
+  width: number;
+  height: number;
+  left: number;
+  top: number;
+}
+
+/** Individual indexed face detection returned by admin face library endpoints. */
+export interface IndexedFaceRecord {
+  id: string;
+  eventId: string;
+  eventName: string;
+  uploadId: string;
+  mediaUrl: string;
+  mediaFilename: string;
+  rekognitionCollectionId: string;
+  rekognitionFaceId: string;
+  rekognitionImageId: string | null;
+  boundingBox: FaceBoundingBox;
+  confidence: number;
+  createdAt: string;
+}
+
 export interface MediaFile {
   id: string;
   filename: string;
@@ -66,6 +93,7 @@ export interface MediaFile {
   facesDetected: number;
   size: string;
   uploader?: string;
+  indexingStatus?: UploadIndexingStatus;
 }
 
 /** Claim payment status (aligned with DB claims.payment_status and payment lifecycle). */
