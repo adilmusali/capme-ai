@@ -15,6 +15,8 @@ import {
   jsonFromUploadPolicyResult,
   jsonUploadPolicyError,
 } from '@/lib/api-response';
+import { inngest, uploadCreatedEvent } from '@/lib/inngest/client';
+import { logger } from '@/lib/logger';
 import { evaluateUploadPolicy, UPLOAD_POLICY_MESSAGES } from '@/lib/upload-policy';
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB
@@ -170,6 +172,7 @@ export async function POST(
     }
 
     const created = [];
+    const indexEvents = [];
     for (const item of validatedFiles) {
       const result = await insertUploadInSupabase(
         {
@@ -194,11 +197,33 @@ export async function POST(
       }
 
       created.push(result.media);
+      if (item.mimeType.startsWith('image/')) {
+        indexEvents.push(
+          uploadCreatedEvent.create({
+            uploadId: result.media.id,
+            eventId,
+          })
+        );
+      }
     }
 
     if (created.length === 0) {
       return jsonError('Upload failed', 500);
     }
+
+    if (indexEvents.length > 0) {
+      try {
+        await inngest.send(indexEvents);
+      } catch (err) {
+        logger.warn('Failed to enqueue face indexing events; uploads remain pending', {
+          route: 'POST /api/events/[id]/uploads',
+          eventId,
+          count: indexEvents.length,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
     return NextResponse.json(created, { status: 201 });
   } catch (error) {
     if (process.env.NODE_ENV === 'development') {

@@ -7,8 +7,16 @@ import {
   fetchPublicEventById,
 } from '@/lib/events-api';
 import { insertUploadInSupabase } from '@/lib/uploads-api';
+import { inngest } from '@/lib/inngest/client';
 import { createServerSupabaseClient, createServiceRoleClient } from '@/lib/supabase/server';
 import { resetRateLimitStore } from '@/lib/rate-limit';
+
+jest.mock('@/lib/inngest/client', () => ({
+  inngest: { send: jest.fn().mockResolvedValue(undefined) },
+  uploadCreatedEvent: {
+    create: jest.fn((data: unknown) => ({ name: 'capme/upload.created', data })),
+  },
+}));
 
 jest.mock('@/lib/events-api', () => ({
   fetchPublicEventById: jest.fn(),
@@ -32,6 +40,10 @@ const VALID_EVENT_ID = '550e8400-e29b-41d4-a716-446655440000';
 
 // Minimal valid JPEG SOI + APP0 header bytes for magic-byte validation
 const JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+// Minimal valid MP4 ftyp box bytes for magic-byte validation
+const MP4_BYTES = new Uint8Array([
+  0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0x00, 0x00, 0x02, 0x00,
+]);
 
 describe('public event, QR scan, and guest upload routes', () => {
   beforeEach(() => {
@@ -211,6 +223,53 @@ describe('public event, QR scan, and guest upload routes', () => {
       expect(res.status).toBe(201);
       expect(body).toHaveLength(1);
       expect(body[0].id).toBe('upload-1');
+      expect(inngest.send).toHaveBeenCalledWith([
+        {
+          name: 'capme/upload.created',
+          data: { uploadId: 'upload-1', eventId: VALID_EVENT_ID },
+        },
+      ]);
+    });
+
+    it('emits capme/upload.created only for images and still returns 201 when Inngest send fails', async () => {
+      (createServiceRoleClient as jest.Mock).mockReturnValue({});
+      (fetchGuestUploadPolicyContext as jest.Mock).mockResolvedValue({
+        found: true,
+        uploadLinksEnabled: true,
+        uploadExpiresAt: null,
+        uploadMaxFilesTotal: 10,
+        currentUploadCount: 0,
+        uploadPasscodeRequired: false,
+        uploadPasscodeHash: null,
+      });
+      (insertUploadInSupabase as jest.Mock)
+        .mockResolvedValueOnce({
+          media: { id: 'img-1', eventId: VALID_EVENT_ID, url: 'https://storage.test/1.jpg', type: 'image' },
+        })
+        .mockResolvedValueOnce({
+          media: { id: 'vid-1', eventId: VALID_EVENT_ID, url: 'https://storage.test/1.mp4', type: 'video' },
+        });
+      (inngest.send as jest.Mock).mockRejectedValueOnce(new Error('inngest unreachable'));
+
+      const formData = new FormData();
+      formData.append('files', new File([JPEG_BYTES], 'photo.jpg', { type: 'image/jpeg' }));
+      formData.append('files', new File([MP4_BYTES], 'clip.mp4', { type: 'video/mp4' }));
+      const req = new NextRequest(`http://localhost:3000/api/events/${VALID_EVENT_ID}/uploads`, {
+        method: 'POST',
+        body: formData,
+      });
+
+      const res = await guestUploadPost(req, { params: Promise.resolve({ id: VALID_EVENT_ID }) });
+      const body = await res.json();
+      expect(res.status).toBe(201);
+      expect(body).toHaveLength(2);
+      expect(inngest.send).toHaveBeenCalledTimes(1);
+      expect(inngest.send).toHaveBeenCalledWith([
+        {
+          name: 'capme/upload.created',
+          data: { uploadId: 'img-1', eventId: VALID_EVENT_ID },
+        },
+      ]);
     });
   });
 });

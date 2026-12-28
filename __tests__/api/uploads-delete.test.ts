@@ -1,10 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { DELETE as deleteUpload } from '@/app/api/uploads/[id]/route';
 import { requireRole } from '@/lib/api-auth';
+import { isFaceMatchingConfigured } from '@/lib/face-matching';
+import { inngest } from '@/lib/inngest/client';
+import { deleteCollectionFaces } from '@/lib/rekognition';
 import { createServiceRoleClient } from '@/lib/supabase/server';
 
 jest.mock('@/lib/api-auth', () => ({
   requireRole: jest.fn(),
+}));
+
+jest.mock('@/lib/face-matching', () => ({
+  isFaceMatchingConfigured: jest.fn(),
+}));
+
+jest.mock('@/lib/inngest/client', () => ({
+  inngest: { send: jest.fn().mockResolvedValue(undefined) },
+  uploadDeletedEvent: {
+    create: jest.fn((data: unknown) => ({ name: 'capme/upload.deleted', data })),
+  },
+}));
+
+jest.mock('@/lib/rekognition', () => ({
+  deleteCollectionFaces: jest.fn().mockResolvedValue({ deletedCount: 0 }),
 }));
 
 jest.mock('@/lib/supabase/server', () => ({
@@ -93,21 +111,34 @@ describe('DELETE /api/uploads/[id]', () => {
 
   it('deletes the upload row and removes the storage object on success', async () => {
     const supabaseMock = {
-      from: jest.fn().mockReturnValue({
-        delete: jest.fn().mockReturnValue({
-          eq: jest.fn().mockReturnValue({
+      from: jest.fn((table: string) => {
+        if (table === 'faces') {
+          return {
             select: jest.fn().mockReturnValue({
-              maybeSingle: jest.fn().mockResolvedValue({
-                data: {
-                  id: UPLOAD_ID,
-                  event_id: EVENT_ID,
-                  file_url: `https://project.supabase.co/storage/v1/object/public/event-uploads/${EVENT_ID}/photo.jpg`,
-                },
+              eq: jest.fn().mockResolvedValue({
+                data: [{ rekognition_face_id: 'face-1' }],
                 error: null,
               }),
             }),
+          };
+        }
+        return {
+          delete: jest.fn().mockReturnValue({
+            eq: jest.fn().mockReturnValue({
+              select: jest.fn().mockReturnValue({
+                maybeSingle: jest.fn().mockResolvedValue({
+                  data: {
+                    id: UPLOAD_ID,
+                    event_id: EVENT_ID,
+                    file_url: `https://project.supabase.co/storage/v1/object/public/event-uploads/${EVENT_ID}/photo.jpg`,
+                    faces_detected: ['face-1', 'face-2'],
+                  },
+                  error: null,
+                }),
+              }),
+            }),
           }),
-        }),
+        };
       }),
     };
 
@@ -136,5 +167,72 @@ describe('DELETE /api/uploads/[id]', () => {
     expect(res.status).toBe(200);
     expect(body).toEqual({ deleted: true, id: UPLOAD_ID });
     expect(removeMock).toHaveBeenCalledWith([`${EVENT_ID}/photo.jpg`]);
+    expect(inngest.send).toHaveBeenCalledWith({
+      name: 'capme/upload.deleted',
+      data: {
+        uploadId: UPLOAD_ID,
+        eventId: EVENT_ID,
+        rekognitionFaceIds: ['face-1', 'face-2'],
+      },
+    });
+    expect(deleteCollectionFaces).not.toHaveBeenCalled();
+  });
+
+  it('falls back to direct Rekognition face cleanup when Inngest send fails', async () => {
+    const supabaseMock = {
+      from: jest.fn((table: string) => {
+        if (table === 'faces') {
+          return {
+            select: jest.fn().mockReturnValue({
+              eq: jest.fn().mockResolvedValue({
+                data: [{ rekognition_face_id: 'face-9' }],
+                error: null,
+              }),
+            }),
+          };
+        }
+        return {
+          delete: jest.fn().mockReturnValue({
+            eq: jest.fn().mockReturnValue({
+              select: jest.fn().mockReturnValue({
+                maybeSingle: jest.fn().mockResolvedValue({
+                  data: {
+                    id: UPLOAD_ID,
+                    event_id: EVENT_ID,
+                    file_url: `https://project.supabase.co/storage/v1/object/public/event-uploads/${EVENT_ID}/photo.jpg`,
+                    faces_detected: [],
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        };
+      }),
+    };
+
+    (createServiceRoleClient as jest.Mock).mockReturnValue({
+      storage: {
+        from: jest.fn().mockReturnValue({ remove: jest.fn().mockResolvedValue({ error: null }) }),
+      },
+    });
+    (requireRole as jest.Mock).mockResolvedValue({
+      ok: true,
+      ctx: {
+        user: { id: USER_ID },
+        profile: { id: USER_ID, role: 'admin', status: 'active', email: 'admin@test.com' },
+        supabase: supabaseMock,
+      },
+    });
+    (inngest.send as jest.Mock).mockRejectedValueOnce(new Error('inngest down'));
+    (isFaceMatchingConfigured as jest.Mock).mockReturnValue(true);
+
+    const res = await deleteUpload(
+      new NextRequest(`http://localhost:3000/api/uploads/${UPLOAD_ID}`, { method: 'DELETE' }),
+      { params: { id: UPLOAD_ID } }
+    );
+
+    expect(res.status).toBe(200);
+    expect(deleteCollectionFaces).toHaveBeenCalledWith(EVENT_ID, ['face-9']);
   });
 });
