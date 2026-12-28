@@ -1,7 +1,9 @@
 import {
   checkEnvReadiness,
   getPublicSupabaseEnv,
+  getRekognitionConfig,
   getServiceRoleSupabaseEnv,
+  isRekognitionConfigured,
 } from '@/lib/env';
 
 describe('env validation helpers', () => {
@@ -63,5 +65,71 @@ describe('env validation helpers', () => {
       STRIPE_SECRET_KEY: 'sk_test_123',
     });
     expect(ready).toEqual({ ok: true, missing: [], invalid: [] });
+  });
+
+  it('validates AWS Rekognition config with safe defaults and threshold clamping', () => {
+    expect(isRekognitionConfigured({ NODE_ENV: 'test' })).toBe(false);
+
+    const defaults = getRekognitionConfig({
+      NODE_ENV: 'test',
+      AWS_REKOGNITION_REGION: 'us-east-1',
+      AWS_ACCESS_KEY_ID: 'AKIAEXAMPLE',
+      AWS_SECRET_ACCESS_KEY: 'secret-value',
+    });
+    expect(defaults).toEqual({
+      region: 'us-east-1',
+      accessKeyId: 'AKIAEXAMPLE',
+      secretAccessKey: 'secret-value',
+      collectionPrefix: 'capme-event',
+      matchThreshold: 85,
+    });
+
+    const clampedHigh = getRekognitionConfig({
+      NODE_ENV: 'test',
+      AWS_REKOGNITION_REGION: 'eu-west-1',
+      AWS_ACCESS_KEY_ID: 'AKIAEXAMPLE',
+      AWS_SECRET_ACCESS_KEY: 'secret-value',
+      AWS_REKOGNITION_COLLECTION_PREFIX: 'capme-prod_v1',
+      AWS_REKOGNITION_MATCH_THRESHOLD: '120',
+    });
+    expect(clampedHigh.collectionPrefix).toBe('capme-prod_v1');
+    expect(clampedHigh.matchThreshold).toBe(99);
+
+    const clampedLow = getRekognitionConfig({
+      NODE_ENV: 'test',
+      AWS_REKOGNITION_REGION: 'eu-west-1',
+      AWS_ACCESS_KEY_ID: 'AKIAEXAMPLE',
+      AWS_SECRET_ACCESS_KEY: 'secret-value',
+      AWS_REKOGNITION_MATCH_THRESHOLD: '10',
+    });
+    expect(clampedLow.matchThreshold).toBe(50);
+
+    const nonNumeric = getRekognitionConfig({
+      NODE_ENV: 'test',
+      AWS_REKOGNITION_REGION: 'eu-west-1',
+      AWS_ACCESS_KEY_ID: 'AKIAEXAMPLE',
+      AWS_SECRET_ACCESS_KEY: 'secret-value',
+      AWS_REKOGNITION_MATCH_THRESHOLD: 'not-a-number',
+    });
+    expect(nonNumeric.matchThreshold).toBe(85);
+  });
+
+  it('rejects missing credentials or invalid Rekognition collection prefixes', () => {
+    expect(() =>
+      getRekognitionConfig({
+        NODE_ENV: 'test',
+        AWS_REKOGNITION_REGION: 'us-east-1',
+      })
+    ).toThrow(/AWS_ACCESS_KEY_ID/);
+
+    expect(() =>
+      getRekognitionConfig({
+        NODE_ENV: 'test',
+        AWS_REKOGNITION_REGION: 'us-east-1',
+        AWS_ACCESS_KEY_ID: 'AKIAEXAMPLE',
+        AWS_SECRET_ACCESS_KEY: 'secret-value',
+        AWS_REKOGNITION_COLLECTION_PREFIX: 'bad prefix/with spaces',
+      })
+    ).toThrow(/AWS_REKOGNITION_COLLECTION_PREFIX/);
   });
 });

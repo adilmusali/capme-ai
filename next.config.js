@@ -15,6 +15,7 @@ const nextConfig = {
   },
   experimental: {
     esmExternals: false,
+    serverComponentsExternalPackages: ['@aws-sdk/client-rekognition', 'sharp'],
   },
   webpack: (config, { isServer }) => {
     if (!isServer) {

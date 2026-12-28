@@ -27,6 +27,33 @@ export const requiredServerEnvSchema = z.object({
   STRIPE_SECRET_KEY: nonEmptyString,
 });
 
+const DEFAULT_REKOGNITION_COLLECTION_PREFIX = 'capme-event';
+const DEFAULT_REKOGNITION_MATCH_THRESHOLD = 85;
+const MIN_REKOGNITION_MATCH_THRESHOLD = 50;
+const MAX_REKOGNITION_MATCH_THRESHOLD = 99;
+
+export const rekognitionEnvSchema = z.object({
+  AWS_REKOGNITION_REGION: nonEmptyString,
+  AWS_ACCESS_KEY_ID: nonEmptyString,
+  AWS_SECRET_ACCESS_KEY: nonEmptyString,
+  AWS_REKOGNITION_COLLECTION_PREFIX: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9_.-]+$/, {
+      message: 'Collection prefix may only contain letters, numbers, underscores, dots, and hyphens',
+    })
+    .optional(),
+  AWS_REKOGNITION_MATCH_THRESHOLD: z.string().trim().optional(),
+});
+
+export interface RekognitionConfig {
+  region: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  collectionPrefix: string;
+  matchThreshold: number;
+}
+
 export interface EnvReadiness {
   ok: boolean;
   missing: string[];
@@ -125,5 +152,54 @@ export function checkEnvReadiness(env: NodeJS.ProcessEnv = process.env): EnvRead
     ok: missing.length === 0 && invalid.length === 0,
     missing,
     invalid,
+  };
+}
+
+/**
+ * Checks whether the required AWS Rekognition credentials and region are present.
+ */
+export function isRekognitionConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(
+    env.AWS_REKOGNITION_REGION?.trim() &&
+      env.AWS_ACCESS_KEY_ID?.trim() &&
+      env.AWS_SECRET_ACCESS_KEY?.trim()
+  );
+}
+
+/**
+ * Validates and returns AWS Rekognition configuration with safe defaults for
+ * collection prefix and face match similarity threshold.
+ */
+export function getRekognitionConfig(env: NodeJS.ProcessEnv = process.env): RekognitionConfig {
+  const rawPrefix = env.AWS_REKOGNITION_COLLECTION_PREFIX?.trim();
+  const parsed = rekognitionEnvSchema.safeParse({
+    AWS_REKOGNITION_REGION: env.AWS_REKOGNITION_REGION,
+    AWS_ACCESS_KEY_ID: env.AWS_ACCESS_KEY_ID,
+    AWS_SECRET_ACCESS_KEY: env.AWS_SECRET_ACCESS_KEY,
+    AWS_REKOGNITION_COLLECTION_PREFIX: rawPrefix ? rawPrefix : undefined,
+    AWS_REKOGNITION_MATCH_THRESHOLD: env.AWS_REKOGNITION_MATCH_THRESHOLD,
+  });
+
+  if (!parsed.success) {
+    throw new Error(formatEnvIssues('AWS Rekognition configuration error', parsed.error.issues));
+  }
+
+  const rawThreshold = parsed.data.AWS_REKOGNITION_MATCH_THRESHOLD;
+  const numericThreshold =
+    rawThreshold && rawThreshold.length > 0 ? Number(rawThreshold) : Number.NaN;
+  const matchThreshold = Number.isFinite(numericThreshold)
+    ? Math.min(
+        MAX_REKOGNITION_MATCH_THRESHOLD,
+        Math.max(MIN_REKOGNITION_MATCH_THRESHOLD, numericThreshold)
+      )
+    : DEFAULT_REKOGNITION_MATCH_THRESHOLD;
+
+  return {
+    region: parsed.data.AWS_REKOGNITION_REGION,
+    accessKeyId: parsed.data.AWS_ACCESS_KEY_ID,
+    secretAccessKey: parsed.data.AWS_SECRET_ACCESS_KEY,
+    collectionPrefix:
+      parsed.data.AWS_REKOGNITION_COLLECTION_PREFIX ?? DEFAULT_REKOGNITION_COLLECTION_PREFIX,
+    matchThreshold,
   };
 }
