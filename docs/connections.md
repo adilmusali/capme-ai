@@ -15,9 +15,10 @@ How **events**, **uploads**, **claims**, **payments**, **auth**, and related fea
 | **Auth** | Done (profiles) | Done (GET /api/auth/profile) | Login, signup, middleware, auth-context | **Completed** |
 | **QR scan** | Done (qr_scan_events) | Done (POST /api/events/[id]/track-scan) | Guest upload page | **Completed** |
 | **Organizers (admin)** | Done (profiles + view) | Done (GET /api/admin/organizers) | Admin organizers, admin event edit | **Completed** |
-| **Faces** | Done (table exists) | None | Admin Face Library uses mock data | **Undone** |
+| **Faces** | Done (`public.faces` + RLS + `uploads.indexing_status`) | Done (`/api/inngest`, `/api/admin/faces`, `/api/admin/faces/reindex`, `/api/find-photos/search`) | Done (Admin Face Library, `/find-photos`, media indexing badges) | **Completed** |
 
 **Completed connections**
+- **Faces & Find-photos:** Full stack — `public.faces` + `uploads.indexing_status` migration (`20261228000001_create_faces_and_upload_indexing.sql`), [lib/rekognition.ts](../lib/rekognition.ts) (`sharp` normalization + isolated per-event AWS Rekognition collections), [lib/face-matching.ts](../lib/face-matching.ts), Inngest v4 workers ([lib/inngest/client.ts](../lib/inngest/client.ts), [lib/inngest/functions/face-indexing.ts](../lib/inngest/functions/face-indexing.ts), `app/api/inngest/route.ts`), upload/delete hooks, `POST /api/find-photos/search` (with `no_face_detected` + `provider_unconfigured` graceful handling), `GET /api/admin/faces`, `POST /api/admin/faces/reindex`, [app/admin/faces/page.tsx](../app/admin/faces/page.tsx) (bounding-box overlay + re-index action), and [components/media/media-library-view.tsx](../components/media/media-library-view.tsx) indexing status badges.
 - **Events:** Full stack — `events` table, `events_with_aggregates` view, [lib/events-api.ts](../lib/events-api.ts), GET/POST/PATCH routes, organizer/admin/guest UI all wired.
 - **Uploads:** Full stack — `uploads` table, `event-uploads` Storage bucket, RLS, [lib/uploads-api.ts](../lib/uploads-api.ts), POST/GET `/api/events/[id]/uploads`, GET `/api/uploads`, guest upload pages (real), organizer Media Library, admin Media Manager.
 - **Auth:** Supabase Auth, `profiles` table, [lib/supabase/client.ts](../lib/supabase/client.ts), [contexts/auth-context.tsx](../contexts/auth-context.tsx), GET /api/auth/profile, [middleware.ts](../middleware.ts) (redirects by role/status).
@@ -28,9 +29,8 @@ How **events**, **uploads**, **claims**, **payments**, **auth**, and related fea
 
 - **Payments:** Full stack — [lib/payments-api.ts](../lib/payments-api.ts), [lib/stripe-customer.ts](../lib/stripe-customer.ts), checkout, webhook, verify-session, organizer/admin payments APIs. **Stored payment methods:** `profiles.stripe_customer_id`, GET `/api/payments/customer`, POST `/api/payments/setup-intent`, [app/account/payment-methods/page.tsx](../app/account/payment-methods/page.tsx). **Subscriptions:** `subscriptions` table, [lib/subscriptions-api.ts](../lib/subscriptions-api.ts), GET/POST `/api/subscriptions`, `/api/subscriptions/create`, `/api/subscriptions/portal`; webhooks `customer.subscription.*`; [app/account/subscriptions/page.tsx](../app/account/subscriptions/page.tsx). Set `STRIPE_SUBSCRIPTION_PRICE_ID` (Stripe Dashboard → Billing → Products) and configure Customer Portal.
 
-**Undone connections**
-- **Faces:** DB table `faces` exists; no API or face-matching service. [app/admin/faces/page.tsx](../app/admin/faces/page.tsx) uses MOCK_FACES.
-- **Find-photos:** [app/find-photos/page.tsx](../app/find-photos/page.tsx) returns mock match results; future: face matching against `faces` or external service.
+**Pending operational setup**
+- Apply `supabase/migrations/20261228000001_create_faces_and_upload_indexing.sql` in Supabase and configure AWS Rekognition + Inngest environment variables for live face indexing and selfie matching (until configured, uploads stay `pending` and `/find-photos` returns `provider_unconfigured`).
 
 ---
 
@@ -45,7 +45,7 @@ flowchart TB
     claims["claims\n(event_id → events.id)\nselfie_url, payment_status, user_email"]
     payments["payments\n(claim_id → claims.id)\namount, stripe_id, status"]
     qr_scan_events["qr_scan_events\n(event_id → events.id)"]
-    faces["faces\n(face_id, vector, media_id)"]
+    faces["faces\n(event_id, upload_id,\nrekognition_collection_id,\nrekognition_face_id,\nbounding_box, confidence)"]
   end
   subgraph view [View]
     agg["events_with_aggregates\n(events + organizer_id,\nuploads_count, claims_count,\nrevenue, qr_scans_count, budget)"]
@@ -55,7 +55,8 @@ flowchart TB
   events -->|"1:N"| claims
   events -->|"1:N"| qr_scan_events
   claims -->|"1:N"| payments
-  uploads -->|"media_id"| faces
+  uploads -->|"upload_id"| faces
+  events -->|"event_id"| faces
   events --> agg
   uploads --> agg
   claims --> agg
@@ -71,7 +72,7 @@ The `events` table has a `budget` column. The view `events_with_aggregates` expo
 | **claims.event_id** | claims | events | Each claim belongs to one event. FK with `on delete cascade`. |
 | **payments.claim_id** | payments | claims | Each payment is for one claim (revenue is summed per event via claims). FK with `on delete cascade`. |
 | **qr_scan_events.event_id** | qr_scan_events | events | Each scan record belongs to one event (QR scan tracking). |
-| **faces.media_id** | faces | uploads | Face vector is associated with an upload (media reference). |
+| **faces.event_id / faces.upload_id** | faces | events, uploads | Each indexed Rekognition face belongs to one event collection and one upload (`on delete cascade`). RLS allows `SELECT` only for admins and owning organizers; writes run server-side via service role. |
 | **events_with_aggregates** | view | events, uploads, claims, payments | Read-only view: one row per event with `organizer_id`, `uploads_count`, `claims_count`, `revenue`, `qr_scans_count`, `budget`. |
 
 ---
@@ -84,7 +85,12 @@ The `events` table has a `budget` column. The view `events_with_aggregates` expo
 | `/api/events/[id]` | GET, PATCH | GET public; PATCH auth | Get one event; update event (RLS). |
 | `/api/events/[id]/uploads` | GET, POST | Public | List uploads for event; multipart upload (service-role). |
 | `/api/events/[id]/track-scan` | POST | Public | Record QR scan (idempotent; qr_scan_events). |
+| `/api/find-photos/search` | POST | Public (rate-limited) | Validates selfie magic bytes, searches event's Rekognition collection, creates pending `claims` row with `matched_media_ids` (selfie discarded in memory). |
+| `/api/inngest` | GET, POST, PUT | Inngest | Serves `indexUploadFacesFn`, `cleanupUploadFacesFn`, and `reindexPendingUploadsFn`. |
+| `/api/admin/faces` | GET | Admin (RLS) | Paginated `public.faces` detections joined with `uploads` and `events`, plus pipeline KPI counts and `providerConfigured`. |
+| `/api/admin/faces/reindex` | POST | Admin (rate-limited) | Counts eligible pending/failed image uploads and dispatches `capme/faces.reindex.requested` to Inngest. |
 | `/api/uploads` | GET | Auth | List uploads by eventId or eventIds (RLS). |
+| `/api/uploads/[id]` | DELETE | Organizer/Admin (RLS) | Deletes upload row, removes Storage object, and schedules `capme/upload.deleted` Rekognition cleanup (with direct fallback). |
 | `/api/organizer/events` | GET | Auth | List current organizer's events. |
 | `/api/admin/organizers` | GET | Admin | List organizers (profiles + event_count, total_revenue from view). |
 | `/api/admin/payments` | GET | Admin | List all payments (eventId, status filters). |
@@ -124,10 +130,11 @@ Event reads use [lib/events-api.ts](../lib/events-api.ts), which maps DB/view ro
 | **Organizer – Claims** | [app/organizer/claims/page.tsx](../app/organizer/claims/page.tsx) uses GET `/api/organizer/claims` + GET `/api/organizer/events` + PATCH `/api/claims/[id]`. |
 | **Admin – Payments** | GET /api/admin/payments + GET /api/events. [app/admin/payments/page.tsx](../app/admin/payments/page.tsx). |
 | **Organizer – Payments** | GET /api/organizer/payments + GET /api/organizer/events. [app/organizer/payments/page.tsx](../app/organizer/payments/page.tsx). |
-| **Admin – Face Library** | [app/admin/faces/page.tsx](../app/admin/faces/page.tsx): MOCK_FACES (no API). |
+- **AWS Rekognition & Inngest:** `AWS_REKOGNITION_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, optional `AWS_REKOGNITION_COLLECTION_PREFIX` (default `capme-event`) and `AWS_REKOGNITION_MATCH_THRESHOLD` (default `85`, clamped `50..99`); `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` (optional locally with `npx inngest-cli@latest dev`). Helpers in [lib/env.ts](../lib/env.ts), [lib/rekognition.ts](../lib/rekognition.ts), [lib/face-matching.ts](../lib/face-matching.ts), and [lib/inngest/client.ts](../lib/inngest/client.ts).
+- **Admin – Face Library:** [app/admin/faces/page.tsx](../app/admin/faces/page.tsx): wired to `GET /api/admin/faces` and `POST /api/admin/faces/reindex` (pipeline KPIs, bounding-box inspection dialog, pagination).
 | **Guest – Upload by link** | [app/upload/[eventId]/page.tsx](../app/upload/[eventId]/page.tsx): GET /api/events/[eventId]; POST /api/events/[id]/track-scan when guest lands; POST /api/events/[id]/uploads. |
 | **Guest – Upload event photos** | `GET /api/events` in [app/upload-event-photos/page.tsx](../app/upload-event-photos/page.tsx) to choose event by ID/name. |
-| **Guest – Find photos** | [app/find-photos/page.tsx](../app/find-photos/page.tsx): GET /api/events to choose event; face search returns mock results (no face API). |
+| **Guest – Find photos** | [app/find-photos/page.tsx](../app/find-photos/page.tsx): `GET /api/events` (with `?event=` deep-link) and `POST /api/find-photos/search` (handles `ok`, `no_matches`, `no_face_detected`, and `provider_unconfigured`). |
 
 ---
 
@@ -155,10 +162,8 @@ Aggregates (`uploads`, `claims`, `revenue`, `qrScans`) and `budget` come from th
 
 ## 6. Future connections
 
-- **Payments:** Implement payments API (lib + routes), then replace MOCK_PAYMENTS in organizer and admin payments pages; optionally link to Stripe (DB already has `payments.stripe_id`).
-- **Stripe:** SDK and env keys configured ([lib/stripe.ts](../lib/stripe.ts), [lib/stripe-client.ts](../lib/stripe-client.ts)). [app/payment/page.tsx](../app/payment/page.tsx) still simulates payment; next: Checkout/Payment Intents and webhooks to persist payments.
-- **Faces:** Table `faces` exists; no API. Future: (1) Populate faces from uploads (e.g. face detection pipeline); (2) API to list/search faces by event/media; (3) Replace MOCK_FACES in admin Face Library; (4) optionally use for find-photos matching.
-- **Find-photos:** Currently mock results. Future: use face vectors and matching (e.g. against `faces` table or external service) to return real photo matches.
+- **Retention & Video Indexing:** Add daily scheduled Inngest job to delete Rekognition collections + `faces` rows after the 30-day event retention window (`CAP-16`), and optional keyframe extraction if video face indexing is needed later.
+- **Wallets & Payouts:** Operationalize existing `wallets` and `wallet_transactions` tables with atomic split RPCs and Stripe Connect Express payouts.
 
 
 ---
