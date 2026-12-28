@@ -41,9 +41,57 @@ import {
   Users,
   Calendar,
   Loader2,
+  Clock,
+  AlertTriangle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Event, MediaFile } from '@/lib/types';
+
+function renderIndexingBadge(media: MediaFile) {
+  if (media.facesDetected > 0) {
+    return (
+      <Badge variant="secondary" className="bg-black/70 text-white">
+        <Users className="w-3 h-3 mr-1" />
+        {media.facesDetected}
+      </Badge>
+    );
+  }
+  if (media.type !== 'image') return null;
+
+  if (media.indexingStatus === 'pending' || media.indexingStatus === 'processing') {
+    return (
+      <Badge variant="secondary" className="bg-amber-600/85 text-white border-transparent">
+        <Clock className="w-3 h-3 mr-1" />
+        Indexing…
+      </Badge>
+    );
+  }
+  if (media.indexingStatus === 'failed') {
+    return (
+      <Badge variant="secondary" className="bg-red-600/85 text-white border-transparent">
+        <AlertTriangle className="w-3 h-3 mr-1" />
+        Index failed
+      </Badge>
+    );
+  }
+  return null;
+}
+
+function formatFacesDetailLabel(media: MediaFile): string {
+  if (media.type === 'video' || media.indexingStatus === 'skipped') {
+    return 'Not applicable';
+  }
+  if (media.indexingStatus === 'pending' || media.indexingStatus === 'processing') {
+    return 'Indexing…';
+  }
+  if (media.indexingStatus === 'failed') {
+    return 'Index failed';
+  }
+  if (media.indexingStatus === 'indexed') {
+    return media.facesDetected === 0 ? '0 (Indexed)' : `${media.facesDetected} detected`;
+  }
+  return String(media.facesDetected);
+}
 
 interface EventOption {
   id: string;
@@ -366,13 +414,8 @@ function MediaLibraryViewInner({
                       </Badge>
                     </div>
                   )}
-                  {media.facesDetected > 0 && (
-                    <div className="absolute top-2 right-2">
-                      <Badge variant="secondary" className="bg-black/70 text-white">
-                        <Users className="w-3 h-3 mr-1" />
-                        {media.facesDetected}
-                      </Badge>
-                    </div>
+                  {renderIndexingBadge(media) && (
+                    <div className="absolute top-2 right-2">{renderIndexingBadge(media)}</div>
                   )}
                   <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors rounded-t-lg flex items-center justify-center opacity-0 group-hover:opacity-100">
                     <div className="flex gap-2">
@@ -485,7 +528,7 @@ function MediaLibraryViewInner({
                 </div>
                 <div>
                   <span className="text-gray-500">Faces:</span>
-                  <p className="font-medium">{selectedMedia.facesDetected}</p>
+                  <p className="font-medium">{formatFacesDetailLabel(selectedMedia)}</p>
                 </div>
                 <div>
                   <span className="text-gray-500">Uploader:</span>
