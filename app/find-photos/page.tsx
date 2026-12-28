@@ -35,8 +35,15 @@ interface MatchResult {
   isVideo: boolean;
 }
 
+const ALLOWED_SELFIE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
+
 interface SearchApiResponse {
-  status: 'ok' | 'no_matches' | 'provider_unconfigured';
+  status: 'ok' | 'no_matches' | 'no_face_detected' | 'provider_unconfigured';
   claimId: string | null;
   matches: MatchResult[];
   photoCount: number;
@@ -190,8 +197,8 @@ function FindPhotosPageInner() {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      toast.error('Please select an image file');
+    if (!ALLOWED_SELFIE_MIME_TYPES.has(file.type)) {
+      toast.error('Please select a JPEG, PNG, WebP, or GIF image');
       return;
     }
 
@@ -257,6 +264,16 @@ function FindPhotosPageInner() {
           description:
             data.message ||
             'AI face indexing is not yet enabled for this event. Check back soon or contact your event organizer.',
+        });
+        return;
+      }
+
+      if (data.status === 'no_face_detected') {
+        setSearchNotice({
+          title: 'No face detected in your selfie',
+          description:
+            data.message ||
+            'We could not detect a clear face in your selfie. Please upload a well-lit, front-facing photo.',
         });
         return;
       }
@@ -457,7 +474,7 @@ function FindPhotosPageInner() {
                     ref={selfieInputRef}
                     id="selfie"
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
                     onChange={handleFileSelect}
                     className="hidden"
                   />

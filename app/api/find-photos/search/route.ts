@@ -72,6 +72,18 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    if (outcome.status === 'no_face_detected') {
+      return NextResponse.json({
+        status: 'no_face_detected',
+        claimId: null,
+        matches: [],
+        photoCount: 0,
+        videoCount: 0,
+        message:
+          'We could not detect a clear face in your selfie. Please upload a well-lit, front-facing photo.',
+      });
+    }
+
     const matches = outcome.matches;
     if (matches.length === 0) {
       return NextResponse.json({

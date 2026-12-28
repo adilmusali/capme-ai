@@ -97,6 +97,42 @@ describe('find-photos search and claim ZIP download routes', () => {
       expect(body.matches).toEqual([]);
     });
 
+    it('returns no_face_detected without creating a claim when no face is found in the selfie', async () => {
+      (fetchPublicEventById as jest.Mock).mockResolvedValue({
+        id: EVENT_ID,
+        name: 'Gala',
+        status: 'active',
+      });
+      (searchEventFaces as jest.Mock).mockResolvedValue({
+        status: 'no_face_detected',
+        matches: [],
+      });
+
+      const form = new FormData();
+      form.append('eventId', EVENT_ID);
+      form.append('selfie', new File([JPEG_BYTES], 'selfie.jpg', { type: 'image/jpeg' }));
+
+      const res = await searchPost(
+        new NextRequest('http://localhost:3000/api/find-photos/search', {
+          method: 'POST',
+          body: form,
+        })
+      );
+      const body = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(body).toEqual({
+        status: 'no_face_detected',
+        claimId: null,
+        matches: [],
+        photoCount: 0,
+        videoCount: 0,
+        message:
+          'We could not detect a clear face in your selfie. Please upload a well-lit, front-facing photo.',
+      });
+      expect(createServiceRoleClient).not.toHaveBeenCalled();
+    });
+
     it('creates a pending claim and returns exact photo/video counts when matches exist', async () => {
       (fetchPublicEventById as jest.Mock).mockResolvedValue({
         id: EVENT_ID,
