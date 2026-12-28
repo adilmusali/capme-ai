@@ -3,29 +3,8 @@ import { requireRole } from '@/lib/api-auth';
 import { jsonError } from '@/lib/api-response';
 import { isValidUuid } from '@/lib/upload-validation';
 import { createServiceRoleClient } from '@/lib/supabase/server';
+import { EVENT_UPLOADS_BUCKET, extractStorageObjectPath } from '@/lib/uploads-api';
 import { logger } from '@/lib/logger';
-
-const BUCKET_ID = 'event-uploads';
-
-/**
- * Extracts the storage object key inside the event-uploads bucket from a stored file URL.
- */
-function extractStorageObjectPath(fileUrl: string): string | null {
-  if (!fileUrl) return null;
-  try {
-    const pathname = new URL(fileUrl).pathname;
-    const marker = `/${BUCKET_ID}/`;
-    const idx = pathname.indexOf(marker);
-    if (idx < 0) return null;
-    const rawPath = decodeURIComponent(pathname.slice(idx + marker.length)).trim();
-    if (!rawPath || rawPath.startsWith('/') || rawPath.includes('..')) {
-      return null;
-    }
-    return rawPath;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Deletes an uploaded media record (enforced by RLS for event ownership) and cleans up
@@ -71,7 +50,7 @@ export async function DELETE(
       try {
         const serviceClient = createServiceRoleClient();
         const { error: storageError } = await serviceClient.storage
-          .from(BUCKET_ID)
+          .from(EVENT_UPLOADS_BUCKET)
           .remove([storagePath]);
         if (storageError) {
           logger.warn('Upload row deleted but storage object removal failed', {

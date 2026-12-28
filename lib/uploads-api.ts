@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { MediaFile } from '@/lib/types';
+import type { MediaFile, UploadIndexingStatus } from '@/lib/types';
 import type { Database } from '@/lib/supabase';
 import { logger } from '@/lib/logger';
 import {
@@ -9,12 +9,25 @@ import {
 } from '@/lib/upload-validation';
 import { isUploadPolicyErrorCode, type UploadPolicyErrorCode } from '@/lib/upload-policy-codes';
 
-const BUCKET_ID = 'event-uploads';
+export const EVENT_UPLOADS_BUCKET = 'event-uploads';
+
+const UPLOAD_INDEXING_STATUSES: readonly UploadIndexingStatus[] = [
+  'pending',
+  'processing',
+  'indexed',
+  'skipped',
+  'failed',
+];
+
+const UPLOAD_SELECT_COLUMNS =
+  'id, event_id, file_url, file_type, faces_detected, uploader_name, indexing_status, created_at';
 
 type UploadRowBase = Pick<
   Database['public']['Tables']['uploads']['Row'],
   'id' | 'event_id' | 'file_url' | 'file_type' | 'faces_detected' | 'uploader_name' | 'created_at'
->;
+> & {
+  indexing_status?: UploadIndexingStatus | string | null;
+};
 
 type UploadRowWithEvent = UploadRowBase & {
   events?: { name: string } | null;
@@ -25,6 +38,14 @@ function toMediaType(fileType: string | null | undefined): 'image' | 'video' {
   const t = (fileType ?? '').toLowerCase();
   if (t === 'video' || t.startsWith('video/')) return 'video';
   return 'image';
+}
+
+/** Validates an indexing_status string from the database. */
+function toIndexingStatus(value: string | null | undefined): UploadIndexingStatus | undefined {
+  if (!value) return undefined;
+  return UPLOAD_INDEXING_STATUSES.includes(value as UploadIndexingStatus)
+    ? (value as UploadIndexingStatus)
+    : undefined;
 }
 
 /** Extracts the file basename from a storage URL for display. */
@@ -39,11 +60,40 @@ function filenameFromUrl(fileUrl: string): string {
   }
 }
 
+/**
+ * Extracts the storage object key inside the event-uploads bucket from a stored file URL.
+ * Rejects missing paths, leading slashes, backslashes, null bytes, and traversal segments.
+ */
+export function extractStorageObjectPath(fileUrl: string): string | null {
+  if (!fileUrl) return null;
+  try {
+    const pathname = new URL(fileUrl).pathname;
+    const marker = `/${EVENT_UPLOADS_BUCKET}/`;
+    const idx = pathname.indexOf(marker);
+    if (idx < 0) return null;
+
+    const rawPath = decodeURIComponent(pathname.slice(idx + marker.length)).trim();
+    if (!rawPath || rawPath.startsWith('/') || rawPath.includes('\\') || rawPath.includes('\0')) {
+      return null;
+    }
+
+    const segments = rawPath.split('/');
+    if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) {
+      return null;
+    }
+
+    return rawPath;
+  } catch {
+    return null;
+  }
+}
+
 /** Maps a database upload row to the MediaFile shape (never exposes uploader_email). */
 export function mapRowToMediaFile(row: UploadRowBase, eventName?: string | null): MediaFile {
   const url = row.file_url || '';
   const filename = filenameFromUrl(url);
   const facesDetected = Array.isArray(row.faces_detected) ? row.faces_detected.length : 0;
+  const indexingStatus = toIndexingStatus(row.indexing_status);
   return {
     id: row.id,
     filename,
@@ -55,6 +105,7 @@ export function mapRowToMediaFile(row: UploadRowBase, eventName?: string | null)
     facesDetected,
     size: '',
     uploader: row.uploader_name ?? undefined,
+    ...(indexingStatus ? { indexingStatus } : {}),
   };
 }
 
@@ -99,7 +150,7 @@ export async function insertUploadInSupabase(
   const fileType = payload.mimeType.startsWith('video/') ? 'video' : 'image';
 
   const { error: uploadError } = await client.storage
-    .from(BUCKET_ID)
+    .from(EVENT_UPLOADS_BUCKET)
     .upload(path, payload.file, {
       contentType: payload.mimeType,
       upsert: false,
@@ -112,7 +163,7 @@ export async function insertUploadInSupabase(
     return { ok: false, message: 'Failed to store uploaded file' };
   }
 
-  const { data: urlData } = client.storage.from(BUCKET_ID).getPublicUrl(path);
+  const { data: urlData } = client.storage.from(EVENT_UPLOADS_BUCKET).getPublicUrl(path);
   const fileUrl = urlData.publicUrl;
 
   const insertRow: Database['public']['Tables']['uploads']['Insert'] = {
@@ -122,17 +173,18 @@ export async function insertUploadInSupabase(
     faces_detected: [],
     uploader_name: payload.uploaderName ?? null,
     uploader_email: payload.uploaderEmail ?? null,
+    indexing_status: fileType === 'video' ? 'skipped' : 'pending',
   };
 
   const { data: row, error: insertError } = await client
     .from('uploads')
     .insert(insertRow)
-    .select('id, event_id, file_url, file_type, faces_detected, uploader_name, created_at')
+    .select(UPLOAD_SELECT_COLUMNS)
     .single();
 
   if (insertError || !row) {
     // Roll back the storage object so failed inserts never leave orphaned files
-    await client.storage.from(BUCKET_ID).remove([path]).catch(() => {});
+    await client.storage.from(EVENT_UPLOADS_BUCKET).remove([path]).catch(() => {});
 
     const policyCode = extractTriggerPolicyCode(insertError?.message);
     if (process.env.NODE_ENV === 'development') {
@@ -174,6 +226,7 @@ export async function fetchUploadsByEventId(
       file_type,
       faces_detected,
       uploader_name,
+      indexing_status,
       created_at,
       events ( name )
     `
@@ -214,6 +267,7 @@ export async function fetchUploadsForEventIds(
       file_type,
       faces_detected,
       uploader_name,
+      indexing_status,
       created_at,
       events ( name )
     `
