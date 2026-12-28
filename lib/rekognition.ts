@@ -1,6 +1,14 @@
-import { RekognitionClient } from '@aws-sdk/client-rekognition';
+import {
+  CreateCollectionCommand,
+  DeleteCollectionCommand,
+  DeleteFacesCommand,
+  IndexFacesCommand,
+  RekognitionClient,
+  SearchFacesByImageCommand,
+} from '@aws-sdk/client-rekognition';
 import sharp from 'sharp';
 import { getRekognitionConfig } from '@/lib/env';
+import type { FaceBoundingBox } from '@/lib/types';
 import { isValidUuid, type AllowedMediaMime } from '@/lib/upload-validation';
 
 /**
@@ -13,6 +21,50 @@ export const REKOGNITION_HARD_MAX_BYTES = 5 * 1024 * 1024;
 const REKOGNITION_MAX_DIMENSION = 2048;
 const REKOGNITION_FALLBACK_DIMENSION = 1280;
 const REKOGNITION_JPEG_QUALITIES = [88, 76, 64, 52] as const;
+const MAX_INDEX_FACES_PER_IMAGE = 50;
+const DEFAULT_SEARCH_MAX_FACES = 500;
+const MAX_SEARCH_FACES = 4096;
+const MAX_DELETE_FACES_BATCH = 1000;
+
+export interface IndexedFaceDetection {
+  rekognitionFaceId: string;
+  rekognitionImageId: string | null;
+  boundingBox: FaceBoundingBox;
+  confidence: number;
+}
+
+export interface IndexEventUploadFacesParams {
+  eventId: string;
+  uploadId: string;
+  imageBytes: Uint8Array;
+  mimeType: AllowedMediaMime;
+  env?: NodeJS.ProcessEnv;
+}
+
+export interface IndexEventUploadFacesResult {
+  collectionId: string;
+  faces: IndexedFaceDetection[];
+}
+
+export interface SelfieFaceMatch {
+  rekognitionFaceId: string;
+  externalImageId: string | null;
+  similarity: number;
+}
+
+export interface SearchCollectionFacesParams {
+  eventId: string;
+  selfieBytes: Uint8Array;
+  mimeType: AllowedMediaMime;
+  maxFaces?: number;
+  threshold?: number;
+  env?: NodeJS.ProcessEnv;
+}
+
+export type SearchCollectionFacesResult =
+  | { kind: 'ok'; matches: SelfieFaceMatch[] }
+  | { kind: 'collection_empty'; matches: [] }
+  | { kind: 'no_face_in_selfie' };
 
 type RekognitionInputMime = Extract<
   AllowedMediaMime,
@@ -192,4 +244,220 @@ export async function normalizeImageForRekognition(
     mimeType: 'image/jpeg',
     converted: true,
   };
+}
+
+function getAwsErrorName(error: unknown): string {
+  if (error && typeof error === 'object' && 'name' in error && typeof error.name === 'string') {
+    return error.name;
+  }
+  return '';
+}
+
+function isNoFaceInImageError(error: unknown): boolean {
+  if (getAwsErrorName(error) !== 'InvalidParameterException') {
+    return false;
+  }
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return /no faces?\b|at least 1/i.test(message);
+}
+
+function clampUnit(value: number | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  return Math.min(1, Math.max(0, value));
+}
+
+function clampPercent(value: number | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  return Math.min(100, Math.max(0, value));
+}
+
+/**
+ * Ensures an isolated Rekognition collection exists for the given event.
+ * Treats an already-existing collection as an idempotent success.
+ */
+export async function ensureEventCollection(
+  eventId: string,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<string> {
+  const collectionId = getEventCollectionId(eventId, env);
+  const client = getRekognitionClient(env);
+
+  try {
+    await client.send(new CreateCollectionCommand({ CollectionId: collectionId }));
+  } catch (error) {
+    if (getAwsErrorName(error) !== 'ResourceAlreadyExistsException') {
+      throw error;
+    }
+  }
+
+  return collectionId;
+}
+
+/**
+ * Indexes up to 50 faces from an event upload image into the event's Rekognition collection.
+ */
+export async function indexEventUploadFaces(
+  params: IndexEventUploadFacesParams
+): Promise<IndexEventUploadFacesResult> {
+  const cleanUploadId = params.uploadId?.trim();
+  if (!isValidUuid(cleanUploadId)) {
+    throw new Error('Invalid upload ID for Rekognition indexing');
+  }
+
+  const env = params.env ?? process.env;
+  const collectionId = await ensureEventCollection(params.eventId, env);
+  const normalized = await normalizeImageForRekognition(params.imageBytes, params.mimeType);
+  const client = getRekognitionClient(env);
+
+  const response = await client.send(
+    new IndexFacesCommand({
+      CollectionId: collectionId,
+      Image: { Bytes: normalized.bytes },
+      ExternalImageId: cleanUploadId.toLowerCase(),
+      MaxFaces: MAX_INDEX_FACES_PER_IMAGE,
+      QualityFilter: 'AUTO',
+      DetectionAttributes: [],
+    })
+  );
+
+  const faces: IndexedFaceDetection[] = [];
+  for (const record of response.FaceRecords ?? []) {
+    const faceId = record.Face?.FaceId?.trim();
+    if (!faceId) continue;
+
+    const box = record.Face?.BoundingBox;
+    faces.push({
+      rekognitionFaceId: faceId,
+      rekognitionImageId: record.Face?.ImageId?.trim() || null,
+      boundingBox: {
+        width: clampUnit(box?.Width),
+        height: clampUnit(box?.Height),
+        left: clampUnit(box?.Left),
+        top: clampUnit(box?.Top),
+      },
+      confidence: clampPercent(record.Face?.Confidence),
+    });
+  }
+
+  return { collectionId, faces };
+}
+
+/**
+ * Searches an event's Rekognition collection for faces matching a guest selfie.
+ * Distinguishes between an empty/missing collection and a selfie with no detectable face.
+ */
+export async function searchCollectionFacesBySelfie(
+  params: SearchCollectionFacesParams
+): Promise<SearchCollectionFacesResult> {
+  const env = params.env ?? process.env;
+  const config = getRekognitionConfig(env);
+  const collectionId = getEventCollectionId(params.eventId, env);
+  const normalized = await normalizeImageForRekognition(params.selfieBytes, params.mimeType);
+  const client = getRekognitionClient(env);
+
+  const maxFaces =
+    typeof params.maxFaces === 'number' && Number.isFinite(params.maxFaces)
+      ? Math.min(MAX_SEARCH_FACES, Math.max(1, Math.floor(params.maxFaces)))
+      : DEFAULT_SEARCH_MAX_FACES;
+  const threshold =
+    typeof params.threshold === 'number' && Number.isFinite(params.threshold)
+      ? Math.min(99, Math.max(50, params.threshold))
+      : config.matchThreshold;
+
+  try {
+    const response = await client.send(
+      new SearchFacesByImageCommand({
+        CollectionId: collectionId,
+        Image: { Bytes: normalized.bytes },
+        MaxFaces: maxFaces,
+        FaceMatchThreshold: threshold,
+        QualityFilter: 'AUTO',
+      })
+    );
+
+    const matches: SelfieFaceMatch[] = [];
+    for (const match of response.FaceMatches ?? []) {
+      const faceId = match.Face?.FaceId?.trim();
+      if (!faceId) continue;
+
+      matches.push({
+        rekognitionFaceId: faceId,
+        externalImageId: match.Face?.ExternalImageId?.trim() || null,
+        similarity: clampPercent(match.Similarity),
+      });
+    }
+
+    return { kind: 'ok', matches };
+  } catch (error) {
+    if (getAwsErrorName(error) === 'ResourceNotFoundException') {
+      return { kind: 'collection_empty', matches: [] };
+    }
+    if (isNoFaceInImageError(error)) {
+      return { kind: 'no_face_in_selfie' };
+    }
+    throw error;
+  }
+}
+
+/**
+ * Deletes face IDs from an event's Rekognition collection in chunks of up to 1,000 IDs.
+ * Ignores missing collections so cleanup retries remain idempotent.
+ */
+export async function deleteCollectionFaces(
+  eventId: string,
+  rekognitionFaceIds: string[],
+  env: NodeJS.ProcessEnv = process.env
+): Promise<{ deletedCount: number }> {
+  const uniqueFaceIds = Array.from(
+    new Set(rekognitionFaceIds.map((id) => id.trim()).filter((id) => id.length > 0))
+  );
+  if (uniqueFaceIds.length === 0) {
+    return { deletedCount: 0 };
+  }
+
+  const collectionId = getEventCollectionId(eventId, env);
+  const client = getRekognitionClient(env);
+  let deletedCount = 0;
+
+  for (let i = 0; i < uniqueFaceIds.length; i += MAX_DELETE_FACES_BATCH) {
+    const chunk = uniqueFaceIds.slice(i, i + MAX_DELETE_FACES_BATCH);
+    try {
+      const response = await client.send(
+        new DeleteFacesCommand({
+          CollectionId: collectionId,
+          FaceIds: chunk,
+        })
+      );
+      deletedCount += response.DeletedFaces?.length ?? 0;
+    } catch (error) {
+      if (getAwsErrorName(error) === 'ResourceNotFoundException') {
+        break;
+      }
+      throw error;
+    }
+  }
+
+  return { deletedCount };
+}
+
+/**
+ * Deletes an event's entire Rekognition collection.
+ * Ignores missing collections so retention cleanup remains idempotent.
+ */
+export async function deleteEventCollection(
+  eventId: string,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<{ deleted: boolean }> {
+  const collectionId = getEventCollectionId(eventId, env);
+  const client = getRekognitionClient(env);
+
+  try {
+    await client.send(new DeleteCollectionCommand({ CollectionId: collectionId }));
+    return { deleted: true };
+  } catch (error) {
+    if (getAwsErrorName(error) === 'ResourceNotFoundException') {
+      return { deleted: false };
+    }
+    throw error;
+  }
 }

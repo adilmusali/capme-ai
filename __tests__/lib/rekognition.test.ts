@@ -1,16 +1,29 @@
 import sharp from 'sharp';
-import { RekognitionClient } from '@aws-sdk/client-rekognition';
+import {
+  CreateCollectionCommand,
+  DeleteCollectionCommand,
+  DeleteFacesCommand,
+  IndexFacesCommand,
+  RekognitionClient,
+  SearchFacesByImageCommand,
+} from '@aws-sdk/client-rekognition';
 import {
   REKOGNITION_MAX_BYTES,
+  deleteCollectionFaces,
+  deleteEventCollection,
+  ensureEventCollection,
   getEventCollectionId,
   getRekognitionClient,
+  indexEventUploadFaces,
   normalizeImageForRekognition,
   resetRekognitionClient,
+  searchCollectionFacesBySelfie,
   setRekognitionClientForTests,
 } from '@/lib/rekognition';
 import { detectMediaMimeFromBytes } from '@/lib/upload-validation';
 
 const EVENT_ID = '55555555-5555-4555-8555-555555555555';
+const UPLOAD_ID = '66666666-6666-4666-8666-666666666666';
 
 const BASE_ENV: NodeJS.ProcessEnv = {
   NODE_ENV: 'test',
@@ -163,6 +176,190 @@ describe('lib/rekognition client and image normalizer', () => {
       await expect(
         normalizeImageForRekognition(new Uint8Array([1, 2, 3]), 'video/mp4')
       ).rejects.toThrow(/Unsupported media type/i);
+    });
+  });
+
+  describe('Rekognition collection and face operations', () => {
+    const TINY_JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+
+    function createNamedError(name: string, message = name): Error {
+      const err = new Error(message);
+      err.name = name;
+      return err;
+    }
+
+    it('creates collections idempotently when ResourceAlreadyExistsException occurs', async () => {
+      const sendMock = jest
+        .fn()
+        .mockRejectedValueOnce(createNamedError('ResourceAlreadyExistsException'));
+      setRekognitionClientForTests({ send: sendMock } as unknown as RekognitionClient);
+
+      const collectionId = await ensureEventCollection(EVENT_ID, BASE_ENV);
+      expect(collectionId).toBe(`capme-event-${EVENT_ID}`);
+      expect(sendMock).toHaveBeenCalledTimes(1);
+      expect(sendMock.mock.calls[0]?.[0]).toBeInstanceOf(CreateCollectionCommand);
+      expect(sendMock.mock.calls[0]?.[0].input).toEqual({
+        CollectionId: `capme-event-${EVENT_ID}`,
+      });
+
+      sendMock.mockRejectedValueOnce(createNamedError('AccessDeniedException', 'denied'));
+      await expect(ensureEventCollection(EVENT_ID, BASE_ENV)).rejects.toThrow(/denied/);
+    });
+
+    it('indexes event upload faces and maps bounding box and confidence fields', async () => {
+      const sendMock = jest.fn().mockImplementation(async (command: unknown) => {
+        if (command instanceof CreateCollectionCommand) {
+          return {};
+        }
+        if (command instanceof IndexFacesCommand) {
+          return {
+            FaceRecords: [
+              {
+                Face: {
+                  FaceId: 'face-1',
+                  ImageId: 'img-1',
+                  Confidence: 99.845,
+                  BoundingBox: { Width: 0.3, Height: 0.4, Left: 0.2, Top: 0.1 },
+                },
+              },
+              {
+                Face: {
+                  Confidence: 150,
+                  BoundingBox: { Width: -1, Height: 2 },
+                },
+              },
+            ],
+          };
+        }
+        throw new Error('Unexpected command');
+      });
+      setRekognitionClientForTests({ send: sendMock } as unknown as RekognitionClient);
+
+      const result = await indexEventUploadFaces({
+        eventId: EVENT_ID,
+        uploadId: UPLOAD_ID,
+        imageBytes: TINY_JPEG,
+        mimeType: 'image/jpeg',
+        env: BASE_ENV,
+      });
+
+      expect(result.collectionId).toBe(`capme-event-${EVENT_ID}`);
+      expect(result.faces).toEqual([
+        {
+          rekognitionFaceId: 'face-1',
+          rekognitionImageId: 'img-1',
+          boundingBox: { width: 0.3, height: 0.4, left: 0.2, top: 0.1 },
+          confidence: 99.845,
+        },
+      ]);
+
+      const indexCmd = sendMock.mock.calls[1]?.[0] as IndexFacesCommand;
+      expect(indexCmd.input.ExternalImageId).toBe(UPLOAD_ID);
+      expect(indexCmd.input.MaxFaces).toBe(50);
+      expect(indexCmd.input.QualityFilter).toBe('AUTO');
+      expect(indexCmd.input.DetectionAttributes).toEqual([]);
+    });
+
+    it('searches collection faces and handles empty collections and no-face selfies', async () => {
+      const sendMock = jest
+        .fn()
+        .mockResolvedValueOnce({
+          FaceMatches: [
+            {
+              Similarity: 96.2,
+              Face: { FaceId: 'face-1', ExternalImageId: UPLOAD_ID },
+            },
+          ],
+        })
+        .mockRejectedValueOnce(createNamedError('ResourceNotFoundException'))
+        .mockRejectedValueOnce(
+          createNamedError(
+            'InvalidParameterException',
+            'There are no faces in the image. Should be at least 1.'
+          )
+        )
+        .mockRejectedValueOnce(
+          createNamedError('InvalidParameterException', 'Invalid threshold value')
+        );
+      setRekognitionClientForTests({ send: sendMock } as unknown as RekognitionClient);
+
+      const okResult = await searchCollectionFacesBySelfie({
+        eventId: EVENT_ID,
+        selfieBytes: TINY_JPEG,
+        mimeType: 'image/jpeg',
+        env: BASE_ENV,
+      });
+      expect(okResult).toEqual({
+        kind: 'ok',
+        matches: [{ rekognitionFaceId: 'face-1', externalImageId: UPLOAD_ID, similarity: 96.2 }],
+      });
+      const searchCmd = sendMock.mock.calls[0]?.[0] as SearchFacesByImageCommand;
+      expect(searchCmd.input.MaxFaces).toBe(500);
+      expect(searchCmd.input.FaceMatchThreshold).toBe(85);
+
+      const emptyResult = await searchCollectionFacesBySelfie({
+        eventId: EVENT_ID,
+        selfieBytes: TINY_JPEG,
+        mimeType: 'image/jpeg',
+        env: BASE_ENV,
+      });
+      expect(emptyResult).toEqual({ kind: 'collection_empty', matches: [] });
+
+      const noFaceResult = await searchCollectionFacesBySelfie({
+        eventId: EVENT_ID,
+        selfieBytes: TINY_JPEG,
+        mimeType: 'image/jpeg',
+        env: BASE_ENV,
+      });
+      expect(noFaceResult).toEqual({ kind: 'no_face_in_selfie' });
+
+      await expect(
+        searchCollectionFacesBySelfie({
+          eventId: EVENT_ID,
+          selfieBytes: TINY_JPEG,
+          mimeType: 'image/jpeg',
+          env: BASE_ENV,
+        })
+      ).rejects.toThrow(/Invalid threshold value/);
+    });
+
+    it('deletes collection faces in batches of 1,000 and ignores missing collections', async () => {
+      const faceIds = Array.from({ length: 1205 }, (_, i) => `face-${i}`);
+      faceIds.push('face-0', '   ');
+
+      const sendMock = jest
+        .fn()
+        .mockImplementation(async (command: DeleteFacesCommand) => ({
+          DeletedFaces: command.input.FaceIds ?? [],
+        }));
+      setRekognitionClientForTests({ send: sendMock } as unknown as RekognitionClient);
+
+      const emptyDelete = await deleteCollectionFaces(EVENT_ID, ['', '  '], BASE_ENV);
+      expect(emptyDelete).toEqual({ deletedCount: 0 });
+      expect(sendMock).not.toHaveBeenCalled();
+
+      const deleted = await deleteCollectionFaces(EVENT_ID, faceIds, BASE_ENV);
+      expect(deleted).toEqual({ deletedCount: 1205 });
+      expect(sendMock).toHaveBeenCalledTimes(2);
+      expect((sendMock.mock.calls[0]?.[0] as DeleteFacesCommand).input.FaceIds).toHaveLength(1000);
+      expect((sendMock.mock.calls[1]?.[0] as DeleteFacesCommand).input.FaceIds).toHaveLength(205);
+
+      sendMock.mockRejectedValueOnce(createNamedError('ResourceNotFoundException'));
+      await expect(deleteCollectionFaces(EVENT_ID, ['face-missing'], BASE_ENV)).resolves.toEqual({
+        deletedCount: 0,
+      });
+    });
+
+    it('deletes an entire event collection idempotently', async () => {
+      const sendMock = jest
+        .fn()
+        .mockResolvedValueOnce({})
+        .mockRejectedValueOnce(createNamedError('ResourceNotFoundException'));
+      setRekognitionClientForTests({ send: sendMock } as unknown as RekognitionClient);
+
+      await expect(deleteEventCollection(EVENT_ID, BASE_ENV)).resolves.toEqual({ deleted: true });
+      await expect(deleteEventCollection(EVENT_ID, BASE_ENV)).resolves.toEqual({ deleted: false });
+      expect(sendMock.mock.calls[0]?.[0]).toBeInstanceOf(DeleteCollectionCommand);
     });
   });
 });
