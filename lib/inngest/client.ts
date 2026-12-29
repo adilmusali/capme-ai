@@ -28,10 +28,18 @@ export const facesReindexRequestedEvent = eventType('capme/faces.reindex.request
   schema: staticSchema<FacesReindexRequestedEventData & Record<string, unknown>>(),
 });
 
+const useLocalInngestDev =
+  process.env.INNGEST_DEV === '1' ||
+  process.env.INNGEST_DEV === 'true' ||
+  (process.env.NODE_ENV === 'development' &&
+    !process.env.INNGEST_SIGNING_KEY &&
+    !process.env.INNGEST_EVENT_KEY);
+
 /**
  * Shared Inngest client used by API routes to enqueue events and by
  * /api/inngest to serve durable background functions.
  */
 export const inngest = new Inngest({
   id: 'capme-ai',
+  ...(useLocalInngestDev ? { isDev: true } : {}),
 });
