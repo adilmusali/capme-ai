@@ -6,6 +6,8 @@ import { logger } from '@/lib/logger';
 import { fetchOrganizerAnalytics } from '@/lib/organizer-analytics-api';
 import { isValidUuid } from '@/lib/upload-validation';
 
+export const dynamic = 'force-dynamic';
+
 const analyticsQuerySchema = z.object({
   range: z.enum(['7d', '30d', '90d', '1y', 'all']).default('30d'),
   eventId: z.string().trim().min(1).optional(),
