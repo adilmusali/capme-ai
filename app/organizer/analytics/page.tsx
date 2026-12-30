@@ -3,7 +3,9 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
+import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
   Select,
@@ -14,15 +16,16 @@ import {
 } from '@/components/ui/select';
 import {
   AlertCircle,
-  DollarSign,
-  Camera,
-  Eye,
-  TrendingUp,
-  Download,
-  QrCode,
+  ArrowDown,
   ArrowRight,
+  Camera,
+  Download,
+  DollarSign,
+  Eye,
   Loader2,
+  QrCode,
   RefreshCw,
+  TrendingUp,
 } from 'lucide-react';
 import {
   LineChart,
@@ -52,8 +55,43 @@ const TOOLTIP_STYLE = {
   color: 'hsl(var(--popover-foreground))',
   border: '1px solid hsl(var(--border))',
   borderRadius: '8px',
-  boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.15)',
+  boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.2)',
 };
+
+const TOOLTIP_LABEL_STYLE = {
+  color: 'hsl(var(--popover-foreground))',
+  fontWeight: 600,
+  marginBottom: '4px',
+};
+
+const TOOLTIP_ITEM_STYLE = {
+  color: 'hsl(var(--popover-foreground))',
+};
+
+const AXIS_TICK_STYLE = {
+  fill: 'hsl(var(--muted-foreground))',
+  fontSize: 12,
+};
+
+const AXIS_LINE_STYLE = {
+  stroke: 'hsl(var(--border))',
+};
+
+function formatRate(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return '—';
+  return Number.isInteger(value) ? `${value}%` : `${value.toFixed(1)}%`;
+}
+
+function getStatusBadgeClass(status: 'active' | 'completed' | 'draft'): string {
+  switch (status) {
+    case 'active':
+      return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30';
+    case 'completed':
+      return 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30';
+    case 'draft':
+      return 'bg-muted text-muted-foreground border-border';
+  }
+}
 
 function toFileSlug(value: string): string {
   const slug = value
@@ -181,40 +219,72 @@ export default function OrganizerAnalyticsPage() {
 
   const funnelStages = useMemo(() => {
     if (!analytics) return [];
-    const { funnel } = analytics;
+    const { funnel, hasScanSourceBreakdown } = analytics;
+    const scanSubtext =
+      funnel.qrScans === 0
+        ? 'No QR scans yet'
+        : hasScanSourceBreakdown
+          ? `${funnel.uploadQrScans.toLocaleString()} upload · ${funnel.findPhotosQrScans.toLocaleString()} photo search`
+          : 'Link visits';
+
     return [
       {
         label: 'QR Scans',
         value: funnel.qrScans,
-        subtext: 'Link visits',
+        subtext: scanSubtext,
+        progress: funnel.qrScans > 0 ? 100 : 0,
         icon: QrCode,
+        iconClass: 'text-cyan-500',
+        barClass: '[&>div]:bg-cyan-500',
       },
       {
         label: 'Photo Uploads',
         value: funnel.uploads,
         subtext: funnel.uploadsSubtext,
+        progress: funnel.uploadsProgressPct,
         icon: Camera,
+        iconClass: 'text-purple-500',
+        barClass: '[&>div]:bg-purple-500',
       },
       {
         label: 'Photo Claims',
         value: funnel.claims,
         subtext: funnel.claimsSubtext,
+        progress: funnel.claimsProgressPct,
         icon: Eye,
+        iconClass: 'text-indigo-500',
+        barClass: '[&>div]:bg-indigo-500',
       },
       {
         label: 'Paid Downloads',
         value: funnel.paidDownloads,
         subtext: funnel.paidSubtext,
+        progress: funnel.paidProgressPct,
         icon: DollarSign,
+        iconClass: 'text-emerald-500',
+        barClass: '[&>div]:bg-emerald-500',
       },
     ];
   }, [analytics]);
 
   const timeSeriesData = useMemo(() => analytics?.timeSeries ?? [], [analytics]);
+  const hasTimeSeriesActivity = useMemo(
+    () =>
+      timeSeriesData.some(
+        (point) =>
+          point.revenue > 0 ||
+          point.uploads > 0 ||
+          point.qrScans > 0 ||
+          point.claims > 0 ||
+          point.paidDownloads > 0
+      ),
+    [timeSeriesData]
+  );
   const eventPerformanceRows = useMemo(() => analytics?.eventPerformance ?? [], [analytics]);
 
   const photosByEventData = useMemo(() => {
     const sorted = [...eventPerformanceRows]
+      .filter((e) => e.photos > 0)
       .sort((a, b) => b.photos - a.photos)
       .slice(0, 8);
     return sorted.map((e, i) => ({
@@ -418,22 +488,68 @@ export default function OrganizerAnalyticsPage() {
             <CardContent>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {funnelStages.map((stage, idx) => (
-                  <div key={stage.label} className="relative flex items-center gap-3">
+                  <div
+                    key={stage.label}
+                    className="relative flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
+                  >
                     <div className="flex-1 rounded-lg border border-gray-200/80 dark:border-white/10 p-4 bg-background/60">
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-sm font-medium text-muted-foreground">
                           {stage.label}
                         </span>
-                        <stage.icon className="w-4 h-4 text-purple-500" />
+                        <stage.icon className={`w-4 h-4 ${stage.iconClass}`} />
                       </div>
                       <p className="text-2xl font-bold">{stage.value.toLocaleString()}</p>
-                      <p className="text-xs text-muted-foreground mt-1">{stage.subtext}</p>
+                      <Progress
+                        value={stage.progress}
+                        aria-label={`${stage.label} funnel progress`}
+                        className={`h-2 mt-3 bg-muted ${stage.barClass}`}
+                      />
+                      <p className="text-xs text-muted-foreground mt-2">{stage.subtext}</p>
                     </div>
                     {idx < funnelStages.length - 1 && (
-                      <ArrowRight className="hidden lg:block w-4 h-4 text-muted-foreground shrink-0" />
+                      <>
+                        <ArrowRight
+                          className="hidden lg:block w-4 h-4 text-muted-foreground shrink-0"
+                          aria-hidden="true"
+                        />
+                        <ArrowDown
+                          className="self-center sm:hidden w-4 h-4 text-muted-foreground shrink-0"
+                          aria-hidden="true"
+                        />
+                      </>
                     )}
                   </div>
                 ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-4 mt-5 border-t border-border/60">
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/70 px-3 py-1 text-xs">
+                  <span className="text-muted-foreground">Scan → Claim:</span>
+                  <span className="font-semibold">
+                    {formatRate(analytics.funnel.scanToClaimPct)}
+                  </span>
+                </div>
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/70 px-3 py-1 text-xs">
+                  <span className="text-muted-foreground">Claim → Paid:</span>
+                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                    {formatRate(analytics.funnel.claimToPaidPct)}
+                  </span>
+                </div>
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/70 px-3 py-1 text-xs">
+                  <span className="text-muted-foreground">End-to-End Scan → Paid:</span>
+                  <span className="font-semibold">
+                    {formatRate(analytics.funnel.scanToPaidPct)}
+                  </span>
+                </div>
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/70 px-3 py-1 text-xs">
+                  <span className="text-muted-foreground">Avg. Order Value:</span>
+                  <span className="font-semibold">
+                    {analytics.funnel.paidDownloads > 0
+                      ? `$${analytics.funnel.averageOrderValue.toFixed(2)}`
+                      : '—'}
+                  </span>
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -441,38 +557,82 @@ export default function OrganizerAnalyticsPage() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
               <CardHeader>
-                <CardTitle>Revenue & uploads over time</CardTitle>
+                <CardTitle>Revenue & activity over time</CardTitle>
                 <CardDescription>
-                  Event revenue and photo uploads ({getTimeRangeDescription(timeRange)})
+                  Activity recorded by actual scan, upload, claim, and payment timestamps (
+                  {getTimeRangeDescription(timeRange)})
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="h-80">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={timeSeriesData}>
-                      <CartesianGrid strokeDasharray="3 3" className="opacity-30" />
-                      <XAxis dataKey="name" className="text-xs" />
-                      <YAxis className="text-xs" />
-                      <Tooltip contentStyle={TOOLTIP_STYLE} />
-                      <Legend />
-                      <Line
-                        type="monotone"
-                        dataKey="revenue"
-                        name="Revenue ($)"
-                        stroke="#8b5cf6"
-                        strokeWidth={2}
-                        dot={{ fill: '#8b5cf6', strokeWidth: 2 }}
-                      />
-                      <Line
-                        type="monotone"
-                        dataKey="uploads"
-                        name="Uploads"
-                        stroke="#06b6d4"
-                        strokeWidth={2}
-                        dot={{ fill: '#06b6d4', strokeWidth: 2 }}
-                      />
-                    </LineChart>
-                  </ResponsiveContainer>
+                  {hasTimeSeriesActivity ? (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={timeSeriesData}>
+                        <CartesianGrid
+                          strokeDasharray="3 3"
+                          stroke="hsl(var(--border))"
+                          opacity={0.5}
+                        />
+                        <XAxis
+                          dataKey="name"
+                          tick={AXIS_TICK_STYLE}
+                          axisLine={AXIS_LINE_STYLE}
+                          tickLine={AXIS_LINE_STYLE}
+                        />
+                        <YAxis
+                          tick={AXIS_TICK_STYLE}
+                          axisLine={AXIS_LINE_STYLE}
+                          tickLine={AXIS_LINE_STYLE}
+                        />
+                        <Tooltip
+                          contentStyle={TOOLTIP_STYLE}
+                          labelStyle={TOOLTIP_LABEL_STYLE}
+                          itemStyle={TOOLTIP_ITEM_STYLE}
+                        />
+                        <Legend wrapperStyle={{ fontSize: '12px' }} />
+                        <Line
+                          type="monotone"
+                          dataKey="revenue"
+                          name="Revenue ($)"
+                          stroke="#8b5cf6"
+                          strokeWidth={2}
+                          dot={{ fill: '#8b5cf6', r: 3 }}
+                          activeDot={{ r: 5 }}
+                        />
+                        <Line
+                          type="monotone"
+                          dataKey="uploads"
+                          name="Uploads"
+                          stroke="#06b6d4"
+                          strokeWidth={2}
+                          dot={{ fill: '#06b6d4', r: 3 }}
+                          activeDot={{ r: 5 }}
+                        />
+                        <Line
+                          type="monotone"
+                          dataKey="qrScans"
+                          name="QR Scans"
+                          stroke="#f59e0b"
+                          strokeWidth={2}
+                          dot={{ fill: '#f59e0b', r: 3 }}
+                          activeDot={{ r: 5 }}
+                        />
+                        <Line
+                          type="monotone"
+                          dataKey="claims"
+                          name="Claims"
+                          stroke="#10b981"
+                          strokeWidth={2}
+                          dot={{ fill: '#10b981', r: 3 }}
+                          activeDot={{ r: 5 }}
+                        />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
+                      No activity recorded in this time range
+                    </div>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -481,7 +641,7 @@ export default function OrganizerAnalyticsPage() {
               <CardHeader>
                 <CardTitle>Photos by event</CardTitle>
                 <CardDescription>
-                  Top events by photo count ({getTimeRangeDescription(timeRange)})
+                  Top events by photo uploads ({getTimeRangeDescription(timeRange)})
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -493,22 +653,37 @@ export default function OrganizerAnalyticsPage() {
                         layout="vertical"
                         margin={{ left: 80, right: 20 }}
                       >
-                        <CartesianGrid strokeDasharray="3 3" className="opacity-30" />
-                        <XAxis type="number" className="text-xs" />
+                        <CartesianGrid
+                          strokeDasharray="3 3"
+                          stroke="hsl(var(--border))"
+                          opacity={0.5}
+                        />
+                        <XAxis
+                          type="number"
+                          allowDecimals={false}
+                          tick={AXIS_TICK_STYLE}
+                          axisLine={AXIS_LINE_STYLE}
+                          tickLine={AXIS_LINE_STYLE}
+                        />
                         <YAxis
                           type="category"
                           dataKey="name"
                           width={75}
-                          className="text-xs"
-                          tick={{ fontSize: 11 }}
+                          tick={{ ...AXIS_TICK_STYLE, fontSize: 11 }}
+                          axisLine={AXIS_LINE_STYLE}
+                          tickLine={AXIS_LINE_STYLE}
                         />
-                        <Tooltip contentStyle={TOOLTIP_STYLE} />
+                        <Tooltip
+                          contentStyle={TOOLTIP_STYLE}
+                          labelStyle={TOOLTIP_LABEL_STYLE}
+                          itemStyle={TOOLTIP_ITEM_STYLE}
+                        />
                         <Bar dataKey="photos" name="Photos" radius={[0, 4, 4, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   ) : (
-                    <div className="flex items-center justify-center h-full text-gray-500 dark:text-gray-400 text-sm">
-                      No event data in this time range
+                    <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
+                      No photo uploads in this time range
                     </div>
                   )}
                 </div>
@@ -520,32 +695,51 @@ export default function OrganizerAnalyticsPage() {
             <CardHeader>
               <CardTitle>Event performance</CardTitle>
               <CardDescription>
-                Key metrics per event ({getTimeRangeDescription(timeRange)})
+                Per-event funnel metrics and revenue ({getTimeRangeDescription(timeRange)})
               </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
                 {eventPerformanceRows.length > 0 ? (
-                  <table className="w-full min-w-[560px] text-sm">
+                  <table className="w-full min-w-[780px] text-sm">
                     <thead>
-                      <tr className="border-b text-left text-gray-600 dark:text-gray-400">
-                        <th className="pb-3 font-medium">Event</th>
-                        <th className="pb-3 font-medium">Date</th>
-                        <th className="pb-3 font-medium text-right">QR Scans</th>
-                        <th className="pb-3 font-medium text-right">Photos</th>
-                        <th className="pb-3 font-medium text-right">Claims</th>
-                        <th className="pb-3 font-medium text-right">Revenue</th>
+                      <tr className="border-b border-border text-left text-muted-foreground">
+                        <th className="pb-3 pr-4 font-medium">Event</th>
+                        <th className="pb-3 pr-4 font-medium">Date</th>
+                        <th className="pb-3 pr-4 font-medium">Status</th>
+                        <th className="pb-3 px-2 font-medium text-right">QR Scans</th>
+                        <th className="pb-3 px-2 font-medium text-right">Photos</th>
+                        <th className="pb-3 px-2 font-medium text-right">Claims</th>
+                        <th className="pb-3 px-2 font-medium text-right">Paid</th>
+                        <th className="pb-3 px-2 font-medium text-right">Conversion</th>
+                        <th className="pb-3 pl-2 font-medium text-right">Revenue</th>
                       </tr>
                     </thead>
                     <tbody>
                       {eventPerformanceRows.map((evt) => (
-                        <tr key={evt.id} className="border-b last:border-0">
-                          <td className="py-3 font-medium">{evt.name}</td>
-                          <td className="py-3 text-gray-500">{evt.date}</td>
-                          <td className="py-3 text-right">{evt.qrScans}</td>
-                          <td className="py-3 text-right">{evt.photos}</td>
-                          <td className="py-3 text-right">{evt.claims}</td>
-                          <td className="py-3 text-right text-green-600 dark:text-green-400 font-medium">
+                        <tr key={evt.id} className="border-b border-border/60 last:border-0">
+                          <td className="py-3 pr-4 font-medium">{evt.name}</td>
+                          <td className="py-3 pr-4 text-muted-foreground whitespace-nowrap">
+                            {evt.date}
+                          </td>
+                          <td className="py-3 pr-4">
+                            <Badge
+                              variant="outline"
+                              className={`capitalize ${getStatusBadgeClass(evt.status)}`}
+                            >
+                              {evt.status}
+                            </Badge>
+                          </td>
+                          <td className="py-3 px-2 text-right">{evt.qrScans.toLocaleString()}</td>
+                          <td className="py-3 px-2 text-right">{evt.photos.toLocaleString()}</td>
+                          <td className="py-3 px-2 text-right">{evt.claims.toLocaleString()}</td>
+                          <td className="py-3 px-2 text-right">
+                            {evt.paidDownloads.toLocaleString()}
+                          </td>
+                          <td className="py-3 px-2 text-right">
+                            {formatRate(evt.claimConversionPct)}
+                          </td>
+                          <td className="py-3 pl-2 text-right text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap">
                             ${evt.revenue.toFixed(2)}
                           </td>
                         </tr>
@@ -553,8 +747,8 @@ export default function OrganizerAnalyticsPage() {
                     </tbody>
                   </table>
                 ) : (
-                  <p className="text-sm text-gray-500 dark:text-gray-400 py-6">
-                    No events in this time range
+                  <p className="text-sm text-muted-foreground py-6">
+                    No events with activity in this time range
                   </p>
                 )}
               </div>
