@@ -23,7 +23,7 @@ import Link from 'next/link';
 import { useOrganizerModals } from '@/components/organizer-modals-context';
 import { OverviewChart } from '@/components/overview-chart';
 import { RecentActivity, type ActivityItem } from '@/components/recent-activity';
-import type { Event, Payment, Claim } from '@/lib/types';
+import type { Event, OrganizerAnalyticsResponse, Payment, Claim } from '@/lib/types';
 import {
   ANALYTICS_TIME_RANGES,
   filterByTimeRange,
@@ -52,6 +52,7 @@ export default function OrganizerDashboard() {
   const [events, setEvents] = useState<Event[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [claims, setClaims] = useState<Claim[]>([]);
+  const [analytics, setAnalytics] = useState<OrganizerAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -87,6 +88,29 @@ export default function OrganizerDashboard() {
     load();
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadAnalytics() {
+      try {
+        const res = await fetch(
+          `/api/organizer/analytics?range=${encodeURIComponent(timeRange)}`,
+          { signal: controller.signal, cache: 'no-store' }
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as OrganizerAnalyticsResponse;
+        if (!controller.signal.aborted) {
+          setAnalytics(data);
+        }
+      } catch {
+        // Ignore aborts and keep fallback metrics available on transient failures.
+      }
+    }
+    void loadAnalytics();
+    return () => {
+      controller.abort();
+    };
+  }, [timeRange]);
 
   const succeededPayments = useMemo(() => payments.filter((p) => p.status === 'succeeded'), [payments]);
   const eventWindows = useMemo(
@@ -133,46 +157,59 @@ export default function OrganizerDashboard() {
     totalClaimsForRate > 0 ? Math.round((approvedOrPaidClaims / totalClaimsForRate) * 1000) / 10 : 0;
 
   const stats = useMemo(() => {
+    const showDelta = timeRange !== 'all';
     const eventsDelta = formatPeriodDelta(eventWindows.current.length, eventWindows.previous.length);
-    const photosDelta = formatPeriodDelta(totalPhotos, prevPhotos);
-    const revDelta = formatPeriodDelta(totalRevenue, prevRevenue);
-    const downloadsDelta = formatPeriodDelta(photoDownloads, prevDownloads);
+    const revDelta = analytics
+      ? analytics.summary.revenue.delta
+      : formatPeriodDelta(totalRevenue, prevRevenue);
+    const photosDelta = analytics
+      ? analytics.summary.uploads.delta
+      : formatPeriodDelta(totalPhotos, prevPhotos);
+    const downloadsDelta = analytics
+      ? analytics.summary.paidDownloads.delta
+      : formatPeriodDelta(photoDownloads, prevDownloads);
+
+    const displayPhotos = analytics ? analytics.summary.uploads.value : totalPhotos;
+    const displayRevenue = analytics ? analytics.summary.revenue.value : totalRevenue;
+    const displayDownloads = analytics ? analytics.summary.paidDownloads.value : photoDownloads;
 
     return [
       {
         title: 'Events in Range',
         value: String(eventWindows.current.length),
-        change: eventsDelta.label,
+        change: showDelta ? eventsDelta.label : '',
         changeType: eventsDelta.changeType,
         icon: Calendar,
         color: 'text-blue-500',
       },
       {
         title: 'Total Photos',
-        value: totalPhotos.toLocaleString(),
-        change: photosDelta.label,
+        value: displayPhotos.toLocaleString(),
+        change: showDelta ? photosDelta.label : '',
         changeType: photosDelta.changeType,
         icon: Camera,
         color: 'text-purple-500',
       },
       {
         title: 'Revenue Earned',
-        value: `$${totalRevenue.toFixed(2)}`,
-        change: revDelta.label,
+        value: `$${displayRevenue.toFixed(2)}`,
+        change: showDelta ? revDelta.label : '',
         changeType: revDelta.changeType,
         icon: DollarSign,
         color: 'text-green-500',
       },
       {
         title: 'Photo Downloads',
-        value: String(photoDownloads),
-        change: downloadsDelta.label,
+        value: String(displayDownloads),
+        change: showDelta ? downloadsDelta.label : '',
         changeType: downloadsDelta.changeType,
         icon: Eye,
         color: 'text-orange-500',
       },
     ];
   }, [
+    timeRange,
+    analytics,
     eventWindows,
     totalPhotos,
     prevPhotos,
@@ -286,19 +323,24 @@ export default function OrganizerDashboard() {
         </div>
 
         {/* Time Range Selector */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium">Time Range:</span>
-          <div className="flex gap-1">
-            {ANALYTICS_TIME_RANGES.map((range) => (
-              <Button
-                key={range.value}
-                variant={timeRange === range.value ? "default" : "outline"}
-                size="sm"
-                onClick={() => setTimeRange(range.value)}
-              >
-                {range.label}
-              </Button>
-            ))}
+          <div className="flex flex-wrap gap-1" role="group" aria-label="Dashboard time range">
+            {ANALYTICS_TIME_RANGES.map((range) => {
+              const isActive = timeRange === range.value;
+              return (
+                <Button
+                  key={range.value}
+                  type="button"
+                  variant={isActive ? "default" : "outline"}
+                  size="sm"
+                  aria-pressed={isActive}
+                  onClick={() => setTimeRange(range.value)}
+                >
+                  {range.label}
+                </Button>
+              );
+            })}
           </div>
         </div>
 
@@ -341,7 +383,11 @@ export default function OrganizerDashboard() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <OverviewChart events={chartEvents} timeRange={timeRange} />
+              <OverviewChart
+                events={chartEvents}
+                series={analytics?.timeSeries}
+                timeRange={timeRange}
+              />
             </CardContent>
           </Card>
 
