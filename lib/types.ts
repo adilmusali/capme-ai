@@ -169,3 +169,102 @@ export interface Subscription {
   createdAt: string;
   updatedAt: string;
 }
+
+/** Destination QR code that recorded a guest scan event. */
+export type QrScanSource = 'upload' | 'find_photos';
+
+/** Lookback range supported by organizer analytics endpoints and views. */
+export type AnalyticsRange = '7d' | '30d' | '90d' | '1y' | 'all';
+
+/** Period-over-period delta formatted for KPI cards. */
+export interface OrganizerAnalyticsDelta {
+  label: string;
+  changeType: 'positive' | 'negative';
+}
+
+/** Current and previous window totals with computed delta. */
+export interface OrganizerAnalyticsMetric {
+  value: number;
+  previousValue: number;
+  delta: OrganizerAnalyticsDelta;
+}
+
+/** Top-level KPI summary returned by GET /api/organizer/analytics. */
+export interface OrganizerAnalyticsSummary {
+  revenue: OrganizerAnalyticsMetric;
+  qrScans: OrganizerAnalyticsMetric;
+  uploads: OrganizerAnalyticsMetric;
+  claims: OrganizerAnalyticsMetric;
+  paidDownloads: OrganizerAnalyticsMetric;
+}
+
+/** Four-stage guest conversion funnel metrics and rates. */
+export interface OrganizerFunnelSummary {
+  qrScans: number;
+  uploadQrScans: number;
+  findPhotosQrScans: number;
+  uploads: number;
+  claims: number;
+  matchedMediaTotal: number;
+  paidDownloads: number;
+  revenue: number;
+  averageOrderValue: number;
+  uploadsProgressPct: number;
+  claimsProgressPct: number;
+  paidProgressPct: number;
+  uploadsSubtext: string;
+  claimsSubtext: string;
+  paidSubtext: string;
+  scanToClaimPct: number | null;
+  claimToPaidPct: number | null;
+  scanToPaidPct: number | null;
+  avgPhotosPerScan: number | null;
+  avgMatchesPerClaim: number | null;
+}
+
+/** Time-series point bucketed by actual scan, upload, claim, and payment timestamps. */
+export interface OrganizerTimeSeriesPoint {
+  name: string;
+  revenue: number;
+  uploads: number;
+  qrScans: number;
+  claims: number;
+  paidDownloads: number;
+}
+
+/** Per-event activity rollup for the selected analytics window. */
+export interface OrganizerEventPerformanceRow {
+  id: string;
+  name: string;
+  date: string;
+  status: Event['status'];
+  qrScans: number;
+  uploadQrScans: number;
+  findPhotosQrScans: number;
+  photos: number;
+  claims: number;
+  paidDownloads: number;
+  claimConversionPct: number | null;
+  revenue: number;
+}
+
+/** Minimal event option for filtering organizer analytics views. */
+export interface OrganizerEventOption {
+  id: string;
+  name: string;
+  date: string;
+  status: Event['status'];
+}
+
+/** Full payload returned by GET /api/organizer/analytics. */
+export interface OrganizerAnalyticsResponse {
+  range: AnalyticsRange;
+  eventId: string | null;
+  hasScanSourceBreakdown: boolean;
+  generatedAt: string;
+  events: OrganizerEventOption[];
+  summary: OrganizerAnalyticsSummary;
+  funnel: OrganizerFunnelSummary;
+  timeSeries: OrganizerTimeSeriesPoint[];
+  eventPerformance: OrganizerEventPerformanceRow[];
+}

@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { getPublicSupabaseEnv } from '@/lib/env';
 import { logger } from '@/lib/logger';
-import type { FaceBoundingBox, UploadIndexingStatus } from '@/lib/types';
+import type { FaceBoundingBox, QrScanSource, UploadIndexingStatus } from '@/lib/types';
 
 const PLACEHOLDER_SUPABASE_URL = 'https://your-project.supabase.co';
 const PLACEHOLDER_SUPABASE_KEY = 'your-anon-key';
@@ -251,16 +251,19 @@ export type Database = {
         Row: {
           id: string;
           event_id: string;
+          source: QrScanSource;
           scanned_at: string;
         };
         Insert: {
           id?: string;
           event_id: string;
+          source?: QrScanSource;
           scanned_at?: string;
         };
         Update: {
           id?: string;
           event_id?: string;
+          source?: QrScanSource;
           scanned_at?: string;
         };
         Relationships: [
