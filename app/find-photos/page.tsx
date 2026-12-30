@@ -89,6 +89,7 @@ function FindPhotosPageInner() {
   const previewUrlRef = useRef(previewUrl);
   previewUrlRef.current = previewUrl;
   const selfieInputRef = useRef<HTMLInputElement | null>(null);
+  const trackedFindScanRef = useRef<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -123,14 +124,45 @@ function FindPhotosPageInner() {
     };
   }, []);
 
-  // Preselect event when visitors arrive from a Find My Photos QR link (?event=...).
+  // Preselect event and record a find-photos QR scan once per browser session when arriving via ?event=...
   useEffect(() => {
-    if (eventsLoading || !eventFromUrl || selectedEvent) return;
+    if (eventsLoading || !eventFromUrl) return;
     const match = events.find((e) => e.id === eventFromUrl);
-    if (match) {
+    if (!match) return;
+
+    if (!selectedEvent) {
       setSelectedEvent(match.id);
       setEventSearch(match.name);
       setEventDropdownOpen(false);
+    }
+
+    if (trackedFindScanRef.current === match.id) return;
+    const storageKey = `qr_scan_tracked_find_${match.id}`;
+    try {
+      if (sessionStorage.getItem(storageKey)) {
+        trackedFindScanRef.current = match.id;
+        return;
+      }
+      trackedFindScanRef.current = match.id;
+      fetch(`/api/events/${encodeURIComponent(match.id)}/track-scan`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source: 'find_photos' }),
+      })
+        .then((res) => {
+          if (res.ok) {
+            sessionStorage.setItem(storageKey, '1');
+          } else if (trackedFindScanRef.current === match.id) {
+            trackedFindScanRef.current = null;
+          }
+        })
+        .catch(() => {
+          if (trackedFindScanRef.current === match.id) {
+            trackedFindScanRef.current = null;
+          }
+        });
+    } catch {
+      // sessionStorage may be unavailable in restricted browsing modes
     }
   }, [eventsLoading, eventFromUrl, events, selectedEvent]);
 

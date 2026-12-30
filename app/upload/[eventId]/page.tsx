@@ -76,14 +76,20 @@ export default function EventUploadPage() {
     onAllCompleted: handleAllCompleted,
   });
 
-  // Track QR scan once per browser session for this event.
+  // Track upload QR scan once per browser session for this event.
   useEffect(() => {
     if (!eventId) return;
     const key = `qr_scan_tracked_${eventId}`;
     try {
       if (sessionStorage.getItem(key)) return;
-      fetch(`/api/events/${encodeURIComponent(eventId)}/track-scan`, { method: 'POST' })
-        .then(() => sessionStorage.setItem(key, '1'))
+      fetch(`/api/events/${encodeURIComponent(eventId)}/track-scan`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source: 'upload' }),
+      })
+        .then((res) => {
+          if (res.ok) sessionStorage.setItem(key, '1');
+        })
         .catch(() => {});
     } catch {
       // sessionStorage may be unavailable

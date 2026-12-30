@@ -93,7 +93,7 @@ describe('public event, QR scan, and guest upload routes', () => {
   });
 
   describe('POST /api/events/[id]/track-scan', () => {
-    it('validates UUID, checks event existence, and records scan', async () => {
+    it('validates UUID, checks event existence, and defaults source to upload', async () => {
       const badReq = new NextRequest('http://localhost:3000/api/events/bad/track-scan', {
         method: 'POST',
       });
@@ -122,7 +122,72 @@ describe('public event, QR scan, and guest upload routes', () => {
         { params: Promise.resolve({ id: VALID_EVENT_ID }) }
       );
       expect(okRes.status).toBe(200);
-      expect(insert).toHaveBeenCalledWith({ event_id: VALID_EVENT_ID });
+      expect(insert).toHaveBeenCalledWith({ event_id: VALID_EVENT_ID, source: 'upload' });
+    });
+
+    it('records explicit find_photos source and rejects invalid source values with 400', async () => {
+      const invalidRes = await trackScanPost(
+        new NextRequest(`http://localhost:3000/api/events/${VALID_EVENT_ID}/track-scan`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ source: 'invalid_source' }),
+        }),
+        { params: Promise.resolve({ id: VALID_EVENT_ID }) }
+      );
+      expect(invalidRes.status).toBe(400);
+
+      const malformedRes = await trackScanPost(
+        new NextRequest(`http://localhost:3000/api/events/${VALID_EVENT_ID}/track-scan`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: '{not-json',
+        }),
+        { params: Promise.resolve({ id: VALID_EVENT_ID }) }
+      );
+      expect(malformedRes.status).toBe(400);
+
+      (fetchPublicEventById as jest.Mock).mockResolvedValue({ id: VALID_EVENT_ID });
+      const insert = jest.fn().mockResolvedValue({ error: null });
+      (createServerSupabaseClient as jest.Mock).mockResolvedValue({
+        from: jest.fn().mockReturnValue({ insert }),
+      });
+
+      const findRes = await trackScanPost(
+        new NextRequest(`http://localhost:3000/api/events/${VALID_EVENT_ID}/track-scan`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ source: 'find_photos' }),
+        }),
+        { params: Promise.resolve({ id: VALID_EVENT_ID }) }
+      );
+      expect(findRes.status).toBe(200);
+      expect(insert).toHaveBeenCalledWith({ event_id: VALID_EVENT_ID, source: 'find_photos' });
+    });
+
+    it('falls back to inserting without source when the column does not exist yet', async () => {
+      (fetchPublicEventById as jest.Mock).mockResolvedValue({ id: VALID_EVENT_ID });
+      const insert = jest
+        .fn()
+        .mockResolvedValueOnce({ error: { code: '42703', message: 'column "source" does not exist' } })
+        .mockResolvedValueOnce({ error: null });
+      (createServerSupabaseClient as jest.Mock).mockResolvedValue({
+        from: jest.fn().mockReturnValue({ insert }),
+      });
+
+      const res = await trackScanPost(
+        new NextRequest(`http://localhost:3000/api/events/${VALID_EVENT_ID}/track-scan`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ source: 'find_photos' }),
+        }),
+        { params: Promise.resolve({ id: VALID_EVENT_ID }) }
+      );
+      expect(res.status).toBe(200);
+      expect(insert).toHaveBeenNthCalledWith(1, {
+        event_id: VALID_EVENT_ID,
+        source: 'find_photos',
+      });
+      expect(insert).toHaveBeenNthCalledWith(2, { event_id: VALID_EVENT_ID });
     });
   });
 
