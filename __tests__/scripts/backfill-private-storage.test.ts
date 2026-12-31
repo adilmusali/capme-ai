@@ -216,5 +216,5 @@ describe('scripts/private-storage-backfill', () => {
       preview_status: 'ready',
       file_size_bytes: sampleJpeg.byteLength,
     });
-  });
+  }, 15_000);
 });

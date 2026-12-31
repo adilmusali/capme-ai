@@ -208,8 +208,14 @@ describe('auth profile, customer billing, subscriptions, and webhook edge cases'
         },
       } as unknown as Stripe.Event);
 
-      const claimIn = jest.fn().mockResolvedValue({ error: null });
-      const claimUpdate = jest.fn().mockReturnValue({ in: claimIn });
+      const claimSelect = jest.fn().mockResolvedValue({
+        data: [{ id: 'claim-refund-1', archive_path: 'claim-refund-1/archive.zip' }],
+        error: null,
+      });
+      const claimIn = jest.fn().mockReturnValue({ select: claimSelect });
+      const claimEq = jest.fn().mockResolvedValue({ error: null });
+      const claimUpdate = jest.fn().mockReturnValue({ in: claimIn, eq: claimEq });
+      const archiveRemove = jest.fn().mockResolvedValue({ error: null });
       const paymentUpdate = jest.fn().mockReturnValue({
         eq: jest.fn().mockReturnValue({
           select: jest.fn().mockResolvedValue({
@@ -219,6 +225,9 @@ describe('auth profile, customer billing, subscriptions, and webhook edge cases'
         }),
       });
       (createServiceRoleClient as jest.Mock).mockReturnValue({
+        storage: {
+          from: jest.fn().mockReturnValue({ remove: archiveRemove }),
+        },
         from: jest.fn((table: string) => {
           if (table === 'claims') {
             return { update: claimUpdate };
@@ -239,8 +248,13 @@ describe('auth profile, customer billing, subscriptions, and webhook edge cases'
         status: 'refunded',
         stripe_charge_id: 'ch_test_555',
       });
-      expect(claimUpdate).toHaveBeenCalledWith({ payment_status: 'refunded' });
+      expect(claimUpdate).toHaveBeenCalledWith({
+        payment_status: 'refunded',
+        download_token_nonce: null,
+        download_expires_at: null,
+      });
       expect(claimIn).toHaveBeenCalledWith('id', ['claim-refund-1']);
+      expect(archiveRemove).toHaveBeenCalledWith(['claim-refund-1/archive.zip']);
       constructSpy.mockRestore();
     });
   });
