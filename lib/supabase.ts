@@ -1,7 +1,13 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { getPublicSupabaseEnv } from '@/lib/env';
 import { logger } from '@/lib/logger';
-import type { FaceBoundingBox, QrScanSource, UploadIndexingStatus } from '@/lib/types';
+import type {
+  ClaimArchiveStatus,
+  FaceBoundingBox,
+  QrScanSource,
+  UploadIndexingStatus,
+  UploadPreviewStatus,
+} from '@/lib/types';
 
 const PLACEHOLDER_SUPABASE_URL = 'https://your-project.supabase.co';
 const PLACEHOLDER_SUPABASE_KEY = 'your-anon-key';
@@ -202,6 +208,10 @@ export type Database = {
           id: string;
           event_id: string;
           file_url: string;
+          storage_path: string | null;
+          preview_path: string | null;
+          preview_status: UploadPreviewStatus;
+          file_size_bytes: number | null;
           file_type: string;
           faces_detected: string[];
           uploader_name: string | null;
@@ -215,6 +225,10 @@ export type Database = {
           id?: string;
           event_id: string;
           file_url: string;
+          storage_path?: string | null;
+          preview_path?: string | null;
+          preview_status?: UploadPreviewStatus;
+          file_size_bytes?: number | null;
           file_type: string;
           faces_detected?: string[];
           uploader_name?: string | null;
@@ -228,6 +242,10 @@ export type Database = {
           id?: string;
           event_id?: string;
           file_url?: string;
+          storage_path?: string | null;
+          preview_path?: string | null;
+          preview_status?: UploadPreviewStatus;
+          file_size_bytes?: number | null;
           file_type?: string;
           faces_detected?: string[];
           uploader_name?: string | null;
@@ -336,6 +354,15 @@ export type Database = {
           payment_status: string;
           download_url: string | null;
           user_email: string | null;
+          stripe_checkout_session_id: string | null;
+          download_token_nonce: string | null;
+          download_expires_at: string | null;
+          archive_path: string | null;
+          archive_size_bytes: number | null;
+          archive_status: ClaimArchiveStatus;
+          download_count: number;
+          last_downloaded_at: string | null;
+          fulfillment_email_sent_at: string | null;
           created_at: string;
         };
         Insert: {
@@ -346,6 +373,15 @@ export type Database = {
           payment_status?: string;
           download_url?: string | null;
           user_email?: string | null;
+          stripe_checkout_session_id?: string | null;
+          download_token_nonce?: string | null;
+          download_expires_at?: string | null;
+          archive_path?: string | null;
+          archive_size_bytes?: number | null;
+          archive_status?: ClaimArchiveStatus;
+          download_count?: number;
+          last_downloaded_at?: string | null;
+          fulfillment_email_sent_at?: string | null;
           created_at?: string;
         };
         Update: {
@@ -356,6 +392,15 @@ export type Database = {
           payment_status?: string;
           download_url?: string | null;
           user_email?: string | null;
+          stripe_checkout_session_id?: string | null;
+          download_token_nonce?: string | null;
+          download_expires_at?: string | null;
+          archive_path?: string | null;
+          archive_size_bytes?: number | null;
+          archive_status?: ClaimArchiveStatus;
+          download_count?: number;
+          last_downloaded_at?: string | null;
+          fulfillment_email_sent_at?: string | null;
           created_at?: string;
         };
         Relationships: [

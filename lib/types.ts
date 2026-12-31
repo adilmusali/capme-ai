@@ -58,6 +58,12 @@ export interface Event {
 /** Background face-indexing lifecycle state stored on public.uploads. */
 export type UploadIndexingStatus = 'pending' | 'processing' | 'indexed' | 'skipped' | 'failed';
 
+/** Watermarked guest preview lifecycle state stored on public.uploads. */
+export type UploadPreviewStatus = 'pending' | 'processing' | 'ready' | 'skipped' | 'failed';
+
+/** Cached ZIP archive lifecycle state stored on public.claims. */
+export type ClaimArchiveStatus = 'none' | 'building' | 'ready' | 'failed';
+
 /** Normalized face bounding box coordinates (0 to 1 ratios relative to image dimensions). */
 export interface FaceBoundingBox {
   width: number;
@@ -89,6 +95,8 @@ export interface MediaFile {
   eventName: string;
   type: 'image' | 'video';
   url: string;
+  previewUrl?: string;
+  previewStatus?: UploadPreviewStatus;
   uploadDate: string;
   facesDetected: number;
   size: string;
