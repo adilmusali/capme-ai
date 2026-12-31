@@ -162,7 +162,19 @@ describe('settings and brand logo routes', () => {
     const supabaseMock = {
       from: jest.fn((table: string) => {
         if (table === 'user_settings') {
-          return { upsert: jest.fn().mockResolvedValue({ error: null }) };
+          return {
+            select: jest.fn().mockReturnValue({
+              eq: jest.fn().mockReturnValue({
+                maybeSingle: jest.fn().mockResolvedValue({
+                  data: {
+                    logo_url: `https://project.supabase.co/storage/v1/object/public/branding-assets/${USER_ID}/old-logo.png`,
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+            upsert: jest.fn().mockResolvedValue({ error: null }),
+          };
         }
         return {
           update: jest.fn().mockReturnValue({
@@ -184,14 +196,19 @@ describe('settings and brand logo routes', () => {
     expect(badRes.status).toBe(400);
 
     const uploadMock = jest.fn().mockResolvedValue({ error: null });
+    const removeMock = jest.fn().mockResolvedValue({ error: null });
+    const fromBucketMock = jest.fn().mockReturnValue({
+      upload: uploadMock,
+      remove: removeMock,
+      getPublicUrl: jest.fn().mockReturnValue({
+        data: {
+          publicUrl: `https://project.supabase.co/storage/v1/object/public/branding-assets/${USER_ID}/new-logo.png`,
+        },
+      }),
+    });
     (createServiceRoleClient as jest.Mock).mockReturnValue({
       storage: {
-        from: jest.fn().mockReturnValue({
-          upload: uploadMock,
-          getPublicUrl: jest.fn().mockReturnValue({
-            data: { publicUrl: 'https://cdn.example.com/branding/logo.png' },
-          }),
-        }),
+        from: fromBucketMock,
       },
     });
 
@@ -206,7 +223,65 @@ describe('settings and brand logo routes', () => {
     const okBody = await okRes.json();
 
     expect(okRes.status).toBe(200);
+    expect(fromBucketMock).toHaveBeenCalledWith('branding-assets');
     expect(uploadMock).toHaveBeenCalledTimes(1);
-    expect(okBody.logoUrl).toBe('https://cdn.example.com/branding/logo.png');
+    expect(uploadMock.mock.calls[0][0]).toMatch(new RegExp(`^${USER_ID}/.+\\.png$`));
+    expect(removeMock).toHaveBeenCalledWith([`${USER_ID}/old-logo.png`]);
+    expect(okBody.logoUrl).toBe(
+      `https://project.supabase.co/storage/v1/object/public/branding-assets/${USER_ID}/new-logo.png`
+    );
+  });
+
+  it('rolls back the uploaded logo in branding-assets if database persistence fails', async () => {
+    const supabaseMock = {
+      from: jest.fn((table: string) => {
+        if (table === 'user_settings') {
+          return {
+            select: jest.fn().mockReturnValue({
+              eq: jest.fn().mockReturnValue({
+                maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }),
+              }),
+            }),
+            upsert: jest.fn().mockResolvedValue({ error: { message: 'db write error' } }),
+          };
+        }
+        return {
+          update: jest.fn().mockReturnValue({
+            eq: jest.fn().mockResolvedValue({ error: null }),
+          }),
+        };
+      }),
+    };
+    mockActiveUser(supabaseMock);
+
+    const uploadMock = jest.fn().mockResolvedValue({ error: null });
+    const removeMock = jest.fn().mockResolvedValue({ error: null });
+    const fromBucketMock = jest.fn().mockReturnValue({
+      upload: uploadMock,
+      remove: removeMock,
+      getPublicUrl: jest.fn((path: string) => ({
+        data: {
+          publicUrl: `https://project.supabase.co/storage/v1/object/public/branding-assets/${path}`,
+        },
+      })),
+    });
+    (createServiceRoleClient as jest.Mock).mockReturnValue({
+      storage: {
+        from: fromBucketMock,
+      },
+    });
+
+    const form = new FormData();
+    form.append('file', new File([PNG_BYTES], 'logo.png', { type: 'image/png' }));
+    const res = await settingsLogoPost(
+      new NextRequest('http://localhost:3000/api/settings/logo', {
+        method: 'POST',
+        body: form,
+      })
+    );
+
+    expect(res.status).toBe(500);
+    expect(fromBucketMock).toHaveBeenCalledWith('branding-assets');
+    expect(removeMock).toHaveBeenCalledWith([uploadMock.mock.calls[0][0]]);
   });
 });
