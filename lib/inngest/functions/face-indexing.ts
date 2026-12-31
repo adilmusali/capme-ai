@@ -33,7 +33,7 @@ type ClaimUploadOutcome =
       action: 'skip';
       reason: 'upload_not_found' | 'already_indexed' | 'video' | 'provider_unconfigured';
     }
-  | { action: 'process'; fileUrl: string };
+  | { action: 'process'; fileUrl: string; storagePath: string | null };
 
 interface IndexStepOutput {
   collectionId: string;
@@ -74,7 +74,7 @@ export async function handleIndexUploadFaces({
     const serviceClient = createServiceRoleClient();
     const { data: upload, error: fetchError } = await serviceClient
       .from('uploads')
-      .select('id, event_id, file_url, file_type, indexing_status')
+      .select('id, event_id, file_url, storage_path, file_type, indexing_status')
       .eq('id', uploadId)
       .eq('event_id', eventId)
       .maybeSingle();
@@ -110,7 +110,7 @@ export async function handleIndexUploadFaces({
       throw new Error(`Failed to mark upload as processing: ${claimError.message}`);
     }
 
-    return { action: 'process', fileUrl: upload.file_url };
+    return { action: 'process', fileUrl: upload.file_url, storagePath: upload.storage_path ?? null };
   });
 
   if (claim.action === 'skip') {
@@ -118,7 +118,7 @@ export async function handleIndexUploadFaces({
   }
 
   const indexOutput = await step.run<IndexStepOutput>('detect-and-index-faces', async () => {
-    const storagePath = extractStorageObjectPath(claim.fileUrl);
+    const storagePath = claim.storagePath || extractStorageObjectPath(claim.fileUrl);
     if (!storagePath) {
       throw new NonRetriableError('Could not resolve storage object path for upload');
     }

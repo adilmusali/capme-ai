@@ -1,15 +1,22 @@
+import crypto from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { MediaFile, UploadIndexingStatus } from '@/lib/types';
+import type { MediaFile, UploadIndexingStatus, UploadPreviewStatus } from '@/lib/types';
 import type { Database } from '@/lib/supabase';
 import { logger } from '@/lib/logger';
+import { EVENT_PREVIEWS_BUCKET, EVENT_UPLOADS_BUCKET } from '@/lib/storage-buckets';
 import {
   buildSafeStoragePath,
   type AllowedMediaExt,
   type AllowedMediaMime,
 } from '@/lib/upload-validation';
 import { isUploadPolicyErrorCode, type UploadPolicyErrorCode } from '@/lib/upload-policy-codes';
+import {
+  buildSafePreviewStoragePath,
+  generateWatermarkedPreview,
+  type WatermarkOptions,
+} from '@/lib/watermark';
 
-export const EVENT_UPLOADS_BUCKET = 'event-uploads';
+export { EVENT_UPLOADS_BUCKET };
 
 const UPLOAD_INDEXING_STATUSES: readonly UploadIndexingStatus[] = [
   'pending',
@@ -19,13 +26,25 @@ const UPLOAD_INDEXING_STATUSES: readonly UploadIndexingStatus[] = [
   'failed',
 ];
 
+const UPLOAD_PREVIEW_STATUSES: readonly UploadPreviewStatus[] = [
+  'pending',
+  'processing',
+  'ready',
+  'skipped',
+  'failed',
+];
+
 const UPLOAD_SELECT_COLUMNS =
-  'id, event_id, file_url, file_type, faces_detected, uploader_name, indexing_status, created_at';
+  'id, event_id, file_url, storage_path, preview_path, preview_status, file_size_bytes, file_type, faces_detected, uploader_name, indexing_status, created_at';
 
 type UploadRowBase = Pick<
   Database['public']['Tables']['uploads']['Row'],
   'id' | 'event_id' | 'file_url' | 'file_type' | 'faces_detected' | 'uploader_name' | 'created_at'
 > & {
+  storage_path?: string | null;
+  preview_path?: string | null;
+  preview_status?: UploadPreviewStatus | string | null;
+  file_size_bytes?: number | null;
   indexing_status?: UploadIndexingStatus | string | null;
 };
 
@@ -46,6 +65,22 @@ function toIndexingStatus(value: string | null | undefined): UploadIndexingStatu
   return UPLOAD_INDEXING_STATUSES.includes(value as UploadIndexingStatus)
     ? (value as UploadIndexingStatus)
     : undefined;
+}
+
+/** Validates a preview_status string from the database. */
+function toPreviewStatus(value: string | null | undefined): UploadPreviewStatus | undefined {
+  if (!value) return undefined;
+  return UPLOAD_PREVIEW_STATUSES.includes(value as UploadPreviewStatus)
+    ? (value as UploadPreviewStatus)
+    : undefined;
+}
+
+/** Formats a byte count into a human-readable file size string. */
+export function formatFileSizeBytes(bytes: number | null | undefined): string {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 /** Extracts the file basename from a storage URL for display. */
@@ -91,9 +126,10 @@ export function extractStorageObjectPath(fileUrl: string): string | null {
 /** Maps a database upload row to the MediaFile shape (never exposes uploader_email). */
 export function mapRowToMediaFile(row: UploadRowBase, eventName?: string | null): MediaFile {
   const url = row.file_url || '';
-  const filename = filenameFromUrl(url);
+  const filename = filenameFromUrl(row.storage_path || url);
   const facesDetected = Array.isArray(row.faces_detected) ? row.faces_detected.length : 0;
   const indexingStatus = toIndexingStatus(row.indexing_status);
+  const previewStatus = toPreviewStatus(row.preview_status);
   return {
     id: row.id,
     filename,
@@ -103,9 +139,10 @@ export function mapRowToMediaFile(row: UploadRowBase, eventName?: string | null)
     url,
     uploadDate: row.created_at ?? '',
     facesDetected,
-    size: '',
+    size: formatFileSizeBytes(row.file_size_bytes),
     uploader: row.uploader_name ?? undefined,
     ...(indexingStatus ? { indexingStatus } : {}),
+    ...(previewStatus ? { previewStatus } : {}),
   };
 }
 
@@ -117,6 +154,10 @@ export interface InsertUploadPayload {
   ext: AllowedMediaExt;
   uploaderName?: string | null;
   uploaderEmail?: string | null;
+  /** Generates a watermarked WebP preview inline when true (defaults to true for images). */
+  generatePreviewInline?: boolean;
+  /** Organizer watermark preferences applied when generating inline previews. */
+  watermarkOptions?: Partial<WatermarkOptions>;
 }
 
 export type InsertUploadResult =
@@ -138,15 +179,17 @@ function extractTriggerPolicyCode(errorMessage: string | undefined): UploadPolic
 }
 
 /**
- * Uploads a verified file to Storage and saves its metadata row in public.uploads.
- * If the database insert fails (for example, an upload limit trigger fires), the uploaded
- * file is removed from Storage so orphaned files are not left behind.
+ * Uploads a verified file to private Storage, optionally generates a watermarked preview
+ * in event-previews, and saves its metadata row in public.uploads.
+ * If the database insert fails (for example, an upload limit trigger fires), uploaded
+ * objects are removed from both Storage buckets so orphaned files are not left behind.
  */
 export async function insertUploadInSupabase(
   payload: InsertUploadPayload,
   client: SupabaseClient<Database>
 ): Promise<InsertUploadResult> {
-  const path = buildSafeStoragePath(payload.eventId, payload.ext);
+  const uploadId = crypto.randomUUID();
+  const path = buildSafeStoragePath(payload.eventId, payload.ext, uploadId);
   const fileType = payload.mimeType.startsWith('video/') ? 'video' : 'image';
 
   const { error: uploadError } = await client.storage
@@ -163,12 +206,54 @@ export async function insertUploadInSupabase(
     return { ok: false, message: 'Failed to store uploaded file' };
   }
 
+  let previewPath: string | null = null;
+  let previewStatus: UploadPreviewStatus = fileType === 'video' ? 'skipped' : 'pending';
+
+  if (fileType === 'image' && payload.generatePreviewInline !== false) {
+    try {
+      const preview = await generateWatermarkedPreview(
+        payload.file,
+        payload.mimeType,
+        payload.watermarkOptions
+      );
+      const candidatePreviewPath = buildSafePreviewStoragePath(payload.eventId, uploadId);
+      const { error: previewUploadError } = await client.storage
+        .from(EVENT_PREVIEWS_BUCKET)
+        .upload(candidatePreviewPath, preview.bytes, {
+          contentType: preview.mimeType,
+          upsert: false,
+        });
+
+      if (!previewUploadError) {
+        previewPath = candidatePreviewPath;
+        previewStatus = 'ready';
+      } else {
+        logger.warn('Inline preview storage upload failed; deferring to background worker', {
+          eventId: payload.eventId,
+          uploadId,
+          error: previewUploadError.message,
+        });
+      }
+    } catch (previewErr) {
+      logger.warn('Inline preview generation failed; deferring to background worker', {
+        eventId: payload.eventId,
+        uploadId,
+        error: previewErr instanceof Error ? previewErr.message : String(previewErr),
+      });
+    }
+  }
+
   const { data: urlData } = client.storage.from(EVENT_UPLOADS_BUCKET).getPublicUrl(path);
   const fileUrl = urlData.publicUrl;
 
   const insertRow: Database['public']['Tables']['uploads']['Insert'] = {
+    id: uploadId,
     event_id: payload.eventId,
     file_url: fileUrl,
+    storage_path: path,
+    preview_path: previewPath,
+    preview_status: previewStatus,
+    file_size_bytes: payload.file.byteLength,
     file_type: fileType,
     faces_detected: [],
     uploader_name: payload.uploaderName ?? null,
@@ -183,8 +268,13 @@ export async function insertUploadInSupabase(
     .single();
 
   if (insertError || !row) {
-    // Roll back the storage object so failed inserts never leave orphaned files
-    await client.storage.from(EVENT_UPLOADS_BUCKET).remove([path]).catch(() => {});
+    // Roll back storage objects in both buckets so failed inserts never leave orphaned files
+    await Promise.all([
+      client.storage.from(EVENT_UPLOADS_BUCKET).remove([path]).catch(() => {}),
+      previewPath
+        ? client.storage.from(EVENT_PREVIEWS_BUCKET).remove([previewPath]).catch(() => {})
+        : Promise.resolve(),
+    ]);
 
     const policyCode = extractTriggerPolicyCode(insertError?.message);
     if (process.env.NODE_ENV === 'development') {

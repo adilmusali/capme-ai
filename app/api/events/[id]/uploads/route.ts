@@ -18,9 +18,11 @@ import {
 import { inngest, uploadCreatedEvent } from '@/lib/inngest/client';
 import { logger } from '@/lib/logger';
 import { evaluateUploadPolicy, UPLOAD_POLICY_MESSAGES } from '@/lib/upload-policy';
+import { resolveEventWatermarkOptions } from '@/lib/watermark';
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB
 const MAX_FILES_PER_REQUEST = 25;
+const MAX_INLINE_PREVIEW_FILES = 3;
 
 /**
  * Lists uploads for a single event.
@@ -171,6 +173,12 @@ export async function POST(
       });
     }
 
+    const hasImages = validatedFiles.some((item) => item.mimeType.startsWith('image/'));
+    const generatePreviewInline = hasImages && validatedFiles.length <= MAX_INLINE_PREVIEW_FILES;
+    const watermarkOptions = generatePreviewInline
+      ? await resolveEventWatermarkOptions(eventId, serviceClient)
+      : undefined;
+
     const created = [];
     const indexEvents = [];
     for (const item of validatedFiles) {
@@ -182,6 +190,8 @@ export async function POST(
           ext: item.ext,
           uploaderName,
           uploaderEmail,
+          generatePreviewInline,
+          watermarkOptions,
         },
         serviceClient
       );

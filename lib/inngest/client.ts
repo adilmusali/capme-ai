@@ -16,6 +16,12 @@ export interface FacesReindexRequestedEventData {
   includeFailed?: boolean;
 }
 
+export interface PreviewsRegenerateRequestedEventData {
+  eventId?: string;
+  organizerId?: string;
+  onlyPendingOrFailed?: boolean;
+}
+
 export const uploadCreatedEvent = eventType('capme/upload.created', {
   schema: staticSchema<UploadCreatedEventData & Record<string, unknown>>(),
 });
@@ -26,6 +32,10 @@ export const uploadDeletedEvent = eventType('capme/upload.deleted', {
 
 export const facesReindexRequestedEvent = eventType('capme/faces.reindex.requested', {
   schema: staticSchema<FacesReindexRequestedEventData & Record<string, unknown>>(),
+});
+
+export const previewsRegenerateRequestedEvent = eventType('capme/previews.regenerate.requested', {
+  schema: staticSchema<PreviewsRegenerateRequestedEventData & Record<string, unknown>>(),
 });
 
 const useLocalInngestDev =

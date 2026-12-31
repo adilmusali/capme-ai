@@ -6,7 +6,8 @@ import { inngest, uploadDeletedEvent } from '@/lib/inngest/client';
 import { deleteCollectionFaces } from '@/lib/rekognition';
 import { isValidUuid } from '@/lib/upload-validation';
 import { createServiceRoleClient } from '@/lib/supabase/server';
-import { EVENT_UPLOADS_BUCKET, extractStorageObjectPath } from '@/lib/uploads-api';
+import { EVENT_PREVIEWS_BUCKET, EVENT_UPLOADS_BUCKET } from '@/lib/storage-buckets';
+import { extractStorageObjectPath } from '@/lib/uploads-api';
 import { logger } from '@/lib/logger';
 
 /**
@@ -49,7 +50,7 @@ export async function DELETE(
       .from('uploads')
       .delete()
       .eq('id', id)
-      .select('id, event_id, file_url, faces_detected')
+      .select('id, event_id, file_url, storage_path, preview_path, faces_detected')
       .maybeSingle();
 
     if (deleteError) {
@@ -65,20 +66,37 @@ export async function DELETE(
       return jsonError('Media file not found', 404);
     }
 
-    const storagePath = extractStorageObjectPath(deletedRow.file_url);
-    if (storagePath) {
+    const storagePath = deletedRow.storage_path || extractStorageObjectPath(deletedRow.file_url);
+    const previewPath = deletedRow.preview_path || null;
+
+    if (storagePath || previewPath) {
       try {
         const serviceClient = createServiceRoleClient();
-        const { error: storageError } = await serviceClient.storage
-          .from(EVENT_UPLOADS_BUCKET)
-          .remove([storagePath]);
-        if (storageError) {
-          logger.warn('Upload row deleted but storage object removal failed', {
-            route: 'DELETE /api/uploads/[id]',
-            uploadId: deletedRow.id,
-            storagePath,
-            error: storageError.message,
-          });
+        if (storagePath) {
+          const { error: storageError } = await serviceClient.storage
+            .from(EVENT_UPLOADS_BUCKET)
+            .remove([storagePath]);
+          if (storageError) {
+            logger.warn('Upload row deleted but original storage object removal failed', {
+              route: 'DELETE /api/uploads/[id]',
+              uploadId: deletedRow.id,
+              storagePath,
+              error: storageError.message,
+            });
+          }
+        }
+        if (previewPath) {
+          const { error: previewError } = await serviceClient.storage
+            .from(EVENT_PREVIEWS_BUCKET)
+            .remove([previewPath]);
+          if (previewError) {
+            logger.warn('Upload row deleted but preview storage object removal failed', {
+              route: 'DELETE /api/uploads/[id]',
+              uploadId: deletedRow.id,
+              previewPath,
+              error: previewError.message,
+            });
+          }
         }
       } catch (storageErr) {
         logger.warn('Upload row deleted but storage client failed', {

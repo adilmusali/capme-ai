@@ -1,5 +1,7 @@
+import sharp from 'sharp';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/supabase';
+import { EVENT_PREVIEWS_BUCKET } from '@/lib/storage-buckets';
 import {
   EVENT_UPLOADS_BUCKET,
   extractStorageObjectPath,
@@ -97,22 +99,27 @@ describe('uploads-api helpers', () => {
   });
 
   describe('insertUploadInSupabase', () => {
-    function createMockClient() {
+    function createMockClient(options?: { insertError?: { message: string } | null }) {
       const capturedInserts: Array<Record<string, unknown>> = [];
-      const uploadMock = jest.fn().mockResolvedValue({ error: null });
-      const removeMock = jest.fn().mockResolvedValue({ error: null });
-      const getPublicUrlMock = jest.fn((path: string) => ({
-        data: {
-          publicUrl: `https://project.supabase.co/storage/v1/object/public/${EVENT_UPLOADS_BUCKET}/${path}`,
-        },
-      }));
+      const uploadCalls: Array<{ bucket: string; path: string }> = [];
+      const removeCalls: Array<{ bucket: string; paths: string[] }> = [];
 
       const client = {
         storage: {
-          from: jest.fn(() => ({
-            upload: uploadMock,
-            getPublicUrl: getPublicUrlMock,
-            remove: removeMock,
+          from: jest.fn((bucket: string) => ({
+            upload: jest.fn(async (path: string) => {
+              uploadCalls.push({ bucket, path });
+              return { error: null };
+            }),
+            getPublicUrl: jest.fn((path: string) => ({
+              data: {
+                publicUrl: `https://project.supabase.co/storage/v1/object/public/${bucket}/${path}`,
+              },
+            })),
+            remove: jest.fn(async (paths: string[]) => {
+              removeCalls.push({ bucket, paths });
+              return { error: null };
+            }),
           })),
         },
         from: jest.fn(() => ({
@@ -120,35 +127,48 @@ describe('uploads-api helpers', () => {
             capturedInserts.push(row);
             return {
               select: jest.fn(() => ({
-                single: jest.fn().mockResolvedValue({
-                  data: {
-                    id: UPLOAD_ID,
-                    event_id: row.event_id,
-                    file_url: row.file_url,
-                    file_type: row.file_type,
-                    faces_detected: [],
-                    uploader_name: row.uploader_name,
-                    indexing_status: row.indexing_status,
-                    created_at: '2026-12-28T10:00:00Z',
-                  },
-                  error: null,
-                }),
+                single: jest.fn().mockResolvedValue(
+                  options?.insertError
+                    ? { data: null, error: options.insertError }
+                    : {
+                        data: {
+                          id: row.id ?? UPLOAD_ID,
+                          event_id: row.event_id,
+                          file_url: row.file_url,
+                          storage_path: row.storage_path,
+                          preview_path: row.preview_path,
+                          preview_status: row.preview_status,
+                          file_size_bytes: row.file_size_bytes,
+                          file_type: row.file_type,
+                          faces_detected: [],
+                          uploader_name: row.uploader_name,
+                          indexing_status: row.indexing_status,
+                          created_at: '2026-12-28T10:00:00Z',
+                        },
+                        error: null,
+                      }
+                ),
               })),
             };
           }),
         })),
       } as unknown as SupabaseClient<Database>;
 
-      return { client, capturedInserts };
+      return { client, capturedInserts, uploadCalls, removeCalls };
     }
 
-    it('sets initial indexing_status to pending for images and skipped for videos', async () => {
-      const { client, capturedInserts } = createMockClient();
+    it('sets initial indexing_status and preview_status for images and videos', async () => {
+      const { client, capturedInserts, uploadCalls } = createMockClient();
+      const validJpeg = await sharp({
+        create: { width: 64, height: 64, channels: 3, background: { r: 20, g: 40, b: 80 } },
+      })
+        .jpeg()
+        .toBuffer();
 
       const imageResult = await insertUploadInSupabase(
         {
           eventId: EVENT_ID,
-          file: new Uint8Array([0xff, 0xd8, 0xff]),
+          file: new Uint8Array(validJpeg),
           mimeType: 'image/jpeg',
           ext: 'jpg',
           uploaderName: 'Alex',
@@ -166,9 +186,44 @@ describe('uploads-api helpers', () => {
       );
 
       expect(capturedInserts[0]?.indexing_status).toBe('pending');
+      expect(capturedInserts[0]?.preview_status).toBe('ready');
+      expect(capturedInserts[0]?.storage_path).toMatch(new RegExp(`^${EVENT_ID}/.+\\.jpg$`));
+      expect(capturedInserts[0]?.preview_path).toMatch(new RegExp(`^${EVENT_ID}/.+\\.webp$`));
+      expect(capturedInserts[0]?.file_size_bytes).toBe(validJpeg.byteLength);
+      expect(uploadCalls.some((c) => c.bucket === EVENT_PREVIEWS_BUCKET)).toBe(true);
+
       expect(capturedInserts[1]?.indexing_status).toBe('skipped');
+      expect(capturedInserts[1]?.preview_status).toBe('skipped');
+      expect(capturedInserts[1]?.preview_path).toBeNull();
       expect(imageResult.ok && imageResult.media.indexingStatus).toBe('pending');
+      expect(imageResult.ok && imageResult.media.previewStatus).toBe('ready');
       expect(videoResult.ok && videoResult.media.indexingStatus).toBe('skipped');
+      expect(videoResult.ok && videoResult.media.previewStatus).toBe('skipped');
+    });
+
+    it('rolls back both event-uploads and event-previews when database insert fails', async () => {
+      const { client, removeCalls } = createMockClient({
+        insertError: { message: 'upload_limit_reached' },
+      });
+      const validJpeg = await sharp({
+        create: { width: 32, height: 32, channels: 3, background: { r: 80, g: 80, b: 80 } },
+      })
+        .jpeg()
+        .toBuffer();
+
+      const res = await insertUploadInSupabase(
+        {
+          eventId: EVENT_ID,
+          file: new Uint8Array(validJpeg),
+          mimeType: 'image/jpeg',
+          ext: 'jpg',
+        },
+        client
+      );
+
+      expect(res.ok).toBe(false);
+      expect(removeCalls.some((c) => c.bucket === EVENT_UPLOADS_BUCKET)).toBe(true);
+      expect(removeCalls.some((c) => c.bucket === EVENT_PREVIEWS_BUCKET)).toBe(true);
     });
   });
 });

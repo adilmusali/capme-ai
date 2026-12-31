@@ -131,6 +131,8 @@ describe('DELETE /api/uploads/[id]', () => {
                     id: UPLOAD_ID,
                     event_id: EVENT_ID,
                     file_url: `https://project.supabase.co/storage/v1/object/public/event-uploads/${EVENT_ID}/photo.jpg`,
+                    storage_path: `${EVENT_ID}/photo.jpg`,
+                    preview_path: `${EVENT_ID}/${UPLOAD_ID}.webp`,
                     faces_detected: ['face-1', 'face-2'],
                   },
                   error: null,
@@ -142,10 +144,15 @@ describe('DELETE /api/uploads/[id]', () => {
       }),
     };
 
-    const removeMock = jest.fn().mockResolvedValue({ error: null });
+    const removeCalls: Array<{ bucket: string; paths: string[] }> = [];
     (createServiceRoleClient as jest.Mock).mockReturnValue({
       storage: {
-        from: jest.fn().mockReturnValue({ remove: removeMock }),
+        from: jest.fn((bucket: string) => ({
+          remove: jest.fn(async (paths: string[]) => {
+            removeCalls.push({ bucket, paths });
+            return { error: null };
+          }),
+        })),
       },
     });
 
@@ -166,7 +173,10 @@ describe('DELETE /api/uploads/[id]', () => {
 
     expect(res.status).toBe(200);
     expect(body).toEqual({ deleted: true, id: UPLOAD_ID });
-    expect(removeMock).toHaveBeenCalledWith([`${EVENT_ID}/photo.jpg`]);
+    expect(removeCalls).toEqual([
+      { bucket: 'event-uploads', paths: [`${EVENT_ID}/photo.jpg`] },
+      { bucket: 'event-previews', paths: [`${EVENT_ID}/${UPLOAD_ID}.webp`] },
+    ]);
     expect(inngest.send).toHaveBeenCalledWith({
       name: 'capme/upload.deleted',
       data: {
