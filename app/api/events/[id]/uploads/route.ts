@@ -234,7 +234,18 @@ export async function POST(
       }
     }
 
-    return NextResponse.json(created, { status: 201 });
+    const sanitizedResponse = created.map((media) => ({
+      id: media.id,
+      filename: media.filename,
+      eventId: media.eventId,
+      type: media.type,
+      uploadDate: media.uploadDate,
+      size: media.size,
+      ...(media.indexingStatus ? { indexingStatus: media.indexingStatus } : {}),
+      ...(media.previewStatus ? { previewStatus: media.previewStatus } : {}),
+    }));
+
+    return NextResponse.json(sanitizedResponse, { status: 201 });
   } catch (error) {
     if (process.env.NODE_ENV === 'development') {
       console.error('POST /api/events/[id]/uploads error:', error);

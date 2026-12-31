@@ -4,6 +4,7 @@ import type { MediaFile, UploadIndexingStatus, UploadPreviewStatus } from '@/lib
 import type { Database } from '@/lib/supabase';
 import { logger } from '@/lib/logger';
 import { EVENT_PREVIEWS_BUCKET, EVENT_UPLOADS_BUCKET } from '@/lib/storage-buckets';
+import { resolveUploadStoragePath, signOriginalUploadUrls } from '@/lib/storage-urls';
 import {
   buildSafeStoragePath,
   type AllowedMediaExt,
@@ -297,8 +298,38 @@ function clampUploadsLimit(limit?: number): number {
   return 500;
 }
 
+async function attachSignedOriginalUrls(rows: UploadRowWithEvent[]): Promise<MediaFile[]> {
+  const pathByRowId = new Map<string, string>();
+  for (const row of rows) {
+    const storagePath = resolveUploadStoragePath(row);
+    if (storagePath) {
+      pathByRowId.set(row.id, storagePath);
+    }
+  }
+
+  let signedUrls = new Map<string, string>();
+  if (pathByRowId.size > 0) {
+    try {
+      signedUrls = await signOriginalUploadUrls(Array.from(pathByRowId.values()));
+    } catch (err) {
+      logger.warn('Failed to sign original upload URLs; falling back to stored file_url', {
+        count: pathByRowId.size,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  return rows.map((row) => {
+    const storagePath = pathByRowId.get(row.id);
+    const signedUrl = storagePath ? signedUrls.get(storagePath) : undefined;
+    const mapped = mapRowToMediaFile(row, row.events?.name ?? null);
+    return signedUrl ? { ...mapped, url: signedUrl } : mapped;
+  });
+}
+
 /**
- * Fetches uploads for a single event using a caller-scoped Supabase client (respects RLS).
+ * Fetches uploads for a single event using a caller-scoped Supabase client (respects RLS)
+ * and signs original storage URLs for authenticated organizer/admin display.
  * Excludes uploader_email from the query so guest email addresses are not exposed.
  */
 export async function fetchUploadsByEventId(
@@ -313,6 +344,10 @@ export async function fetchUploadsByEventId(
       id,
       event_id,
       file_url,
+      storage_path,
+      preview_path,
+      preview_status,
+      file_size_bytes,
       file_type,
       faces_detected,
       uploader_name,
@@ -332,13 +367,12 @@ export async function fetchUploadsByEventId(
     return [];
   }
 
-  return ((rows ?? []) as unknown as UploadRowWithEvent[]).map((r) =>
-    mapRowToMediaFile(r, r.events?.name ?? null)
-  );
+  return attachSignedOriginalUrls((rows ?? []) as unknown as UploadRowWithEvent[]);
 }
 
 /**
- * Fetches uploads across multiple events using a caller-scoped Supabase client (respects RLS).
+ * Fetches uploads across multiple events using a caller-scoped Supabase client (respects RLS)
+ * and signs original storage URLs for authenticated organizer/admin display.
  */
 export async function fetchUploadsForEventIds(
   eventIds: string[],
@@ -354,6 +388,10 @@ export async function fetchUploadsForEventIds(
       id,
       event_id,
       file_url,
+      storage_path,
+      preview_path,
+      preview_status,
+      file_size_bytes,
       file_type,
       faces_detected,
       uploader_name,
@@ -373,7 +411,5 @@ export async function fetchUploadsForEventIds(
     return [];
   }
 
-  return ((rows ?? []) as unknown as UploadRowWithEvent[]).map((r) =>
-    mapRowToMediaFile(r, r.events?.name ?? null)
-  );
+  return attachSignedOriginalUrls((rows ?? []) as unknown as UploadRowWithEvent[]);
 }

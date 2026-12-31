@@ -93,8 +93,19 @@ describe('lib/face-matching', () => {
     const facesEqMock = jest.fn();
     const uploadsEqMock = jest.fn();
     const uploadsInMock = jest.fn();
+    const storageFromMock = jest.fn((bucket: string) => ({
+      createSignedUrls: jest.fn(async (paths: string[]) => ({
+        data: paths.map((path) => ({
+          path,
+          signedUrl: `https://signed.test/${bucket}/${path}`,
+          error: null,
+        })),
+        error: null,
+      })),
+    }));
 
     (createServiceRoleClient as jest.Mock).mockReturnValue({
+      storage: { from: storageFromMock },
       from: jest.fn((table: string) => {
         if (table === 'faces') {
           return {
@@ -108,6 +119,9 @@ describe('lib/face-matching', () => {
                       uploads: {
                         id: UPLOAD_ID_1,
                         file_url: 'https://cdn.example.com/1.jpg',
+                        storage_path: `${EVENT_ID}/1.jpg`,
+                        preview_path: `${EVENT_ID}/${UPLOAD_ID_1}.webp`,
+                        preview_status: 'ready',
                         file_type: 'image',
                       },
                     },
@@ -118,6 +132,9 @@ describe('lib/face-matching', () => {
                         {
                           id: UPLOAD_ID_1,
                           file_url: 'https://cdn.example.com/1.jpg',
+                          storage_path: `${EVENT_ID}/1.jpg`,
+                          preview_path: `${EVENT_ID}/${UPLOAD_ID_1}.webp`,
+                          preview_status: 'ready',
                           file_type: 'image',
                         },
                       ],
@@ -128,6 +145,9 @@ describe('lib/face-matching', () => {
                       uploads: {
                         id: UPLOAD_ID_2,
                         file_url: 'https://cdn.example.com/2.mp4',
+                        storage_path: `${EVENT_ID}/2.mp4`,
+                        preview_path: null,
+                        preview_status: 'skipped',
                         file_type: 'video/mp4',
                       },
                     },
@@ -147,6 +167,9 @@ describe('lib/face-matching', () => {
                   {
                     id: UPLOAD_ID_FALLBACK,
                     file_url: 'https://cdn.example.com/fallback.jpg',
+                    storage_path: `${EVENT_ID}/fallback.jpg`,
+                    preview_path: `${EVENT_ID}/${UPLOAD_ID_FALLBACK}.webp`,
+                    preview_status: 'ready',
                     file_type: 'image',
                   },
                 ],
@@ -167,17 +190,32 @@ describe('lib/face-matching', () => {
     expect(facesEqMock).toHaveBeenCalledWith('event_id', EVENT_ID);
     expect(uploadsEqMock).toHaveBeenCalledWith('event_id', EVENT_ID);
     expect(uploadsInMock).toHaveBeenCalledWith('id', [UPLOAD_ID_FALLBACK]);
+    expect(storageFromMock).toHaveBeenCalledWith('event-previews');
+    expect(storageFromMock).not.toHaveBeenCalledWith('event-uploads');
 
     expect(outcome).toEqual({
       status: 'ok',
       matches: [
-        { id: UPLOAD_ID_2, url: 'https://cdn.example.com/2.mp4', confidence: 1, isVideo: true },
-        { id: UPLOAD_ID_1, url: 'https://cdn.example.com/1.jpg', confidence: 0.945, isVideo: false },
+        {
+          id: UPLOAD_ID_2,
+          url: '',
+          confidence: 1,
+          isVideo: true,
+          previewAvailable: false,
+        },
+        {
+          id: UPLOAD_ID_1,
+          url: `https://signed.test/event-previews/${EVENT_ID}/${UPLOAD_ID_1}.webp`,
+          confidence: 0.945,
+          isVideo: false,
+          previewAvailable: true,
+        },
         {
           id: UPLOAD_ID_FALLBACK,
-          url: 'https://cdn.example.com/fallback.jpg',
+          url: `https://signed.test/event-previews/${EVENT_ID}/${UPLOAD_ID_FALLBACK}.webp`,
           confidence: 0.9,
           isVideo: false,
+          previewAvailable: true,
         },
       ],
     });

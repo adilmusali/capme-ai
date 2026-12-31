@@ -5,6 +5,12 @@ import { requireRole } from '@/lib/api-auth';
 import { isFaceMatchingConfigured } from '@/lib/face-matching';
 import { inngest } from '@/lib/inngest/client';
 import { resetRateLimitStore } from '@/lib/rate-limit';
+import { signOriginalUploadUrls } from '@/lib/storage-urls';
+
+jest.mock('@/lib/storage-urls', () => ({
+  resolveUploadStoragePath: jest.requireActual('@/lib/storage-urls').resolveUploadStoragePath,
+  signOriginalUploadUrls: jest.fn(),
+}));
 
 jest.mock('@/lib/api-auth', () => ({
   requireRole: jest.fn(),
@@ -93,6 +99,14 @@ describe('admin faces API routes', () => {
 
     it('returns paginated mapped faces and pipeline counts using the caller RLS client', async () => {
       (isFaceMatchingConfigured as jest.Mock).mockReturnValue(true);
+      (signOriginalUploadUrls as jest.Mock).mockResolvedValue(
+        new Map([
+          [
+            'gala-photo.jpg',
+            'https://signed.test/event-uploads/gala-photo.jpg?token=abc',
+          ],
+        ])
+      );
 
       let facesSelectCalls = 0;
       let uploadsSelectCalls = 0;
@@ -176,7 +190,7 @@ describe('admin faces API routes', () => {
           eventId: EVENT_ID,
           eventName: 'Winter Gala',
           uploadId: UPLOAD_ID,
-          mediaUrl: 'https://cdn.example.com/storage/event-uploads/gala-photo.jpg',
+          mediaUrl: 'https://signed.test/event-uploads/gala-photo.jpg?token=abc',
           mediaFilename: 'gala-photo.jpg',
           rekognitionCollectionId: `capme-event-${EVENT_ID}`,
           rekognitionFaceId: 'rk-face-1',

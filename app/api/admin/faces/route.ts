@@ -4,6 +4,7 @@ import { requireRole } from '@/lib/api-auth';
 import { jsonError } from '@/lib/api-response';
 import { isFaceMatchingConfigured } from '@/lib/face-matching';
 import { logger } from '@/lib/logger';
+import { resolveUploadStoragePath, signOriginalUploadUrls } from '@/lib/storage-urls';
 import type { FaceBoundingBox, IndexedFaceRecord } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -17,6 +18,7 @@ const querySchema = z.object({
 
 interface JoinedUploadRow {
   file_url: string;
+  storage_path?: string | null;
   file_type: string;
   indexing_status: string;
 }
@@ -64,10 +66,10 @@ function normalizeBoundingBox(value: unknown): FaceBoundingBox {
   };
 }
 
-function filenameFromUrl(fileUrl: string): string {
-  if (!fileUrl) return 'file';
+function filenameFromPathOrUrl(value: string): string {
+  if (!value) return 'file';
   try {
-    const pathname = new URL(fileUrl).pathname;
+    const pathname = value.includes('://') ? new URL(value).pathname : value;
     const last = pathname.split('/').pop();
     return last && last.length > 0 ? decodeURIComponent(last) : 'file';
   } catch {
@@ -106,8 +108,8 @@ export async function GET(request: NextRequest) {
 
   try {
     const uploadRelation = status
-      ? 'uploads!inner(file_url, file_type, indexing_status)'
-      : 'uploads(file_url, file_type, indexing_status)';
+      ? 'uploads!inner(file_url, storage_path, file_type, indexing_status)'
+      : 'uploads(file_url, storage_path, file_type, indexing_status)';
 
     let facesQuery = supabase
       .from('faces')
@@ -175,10 +177,35 @@ export async function GET(request: NextRequest) {
     }
 
     const rows = (facesResult.data ?? []) as unknown as FaceListRow[];
+
+    const storagePaths: string[] = [];
+    for (const row of rows) {
+      const upload = firstJoined(row.uploads);
+      const storagePath = upload ? resolveUploadStoragePath(upload) : null;
+      if (storagePath) {
+        storagePaths.push(storagePath);
+      }
+    }
+
+    let signedUrls = new Map<string, string>();
+    if (storagePaths.length > 0) {
+      try {
+        signedUrls = await signOriginalUploadUrls(storagePaths);
+      } catch (signErr) {
+        logger.warn('Failed to sign admin face media URLs; falling back to stored file_url', {
+          route: 'GET /api/admin/faces',
+          count: storagePaths.length,
+          error: signErr instanceof Error ? signErr.message : String(signErr),
+        });
+      }
+    }
+
     const faces: IndexedFaceRecord[] = rows.map((row) => {
       const upload = firstJoined(row.uploads);
       const event = firstJoined(row.events);
-      const mediaUrl = upload?.file_url ?? '';
+      const storagePath = upload ? resolveUploadStoragePath(upload) : null;
+      const signedUrl = storagePath ? signedUrls.get(storagePath) : undefined;
+      const mediaUrl = signedUrl ?? upload?.file_url ?? '';
 
       return {
         id: row.id,
@@ -186,7 +213,7 @@ export async function GET(request: NextRequest) {
         eventName: event?.name ?? '',
         uploadId: row.upload_id,
         mediaUrl,
-        mediaFilename: filenameFromUrl(mediaUrl),
+        mediaFilename: filenameFromPathOrUrl(storagePath || upload?.file_url || ''),
         rekognitionCollectionId: row.rekognition_collection_id,
         rekognitionFaceId: row.rekognition_face_id,
         rekognitionImageId: row.rekognition_image_id ?? null,
