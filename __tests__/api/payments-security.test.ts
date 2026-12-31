@@ -9,7 +9,15 @@ import { getStripe, getStripeWebhookSecret } from '@/lib/stripe';
 import { fetchPublicEventById } from '@/lib/events-api';
 import { fetchPaymentById } from '@/lib/payments-api';
 import { requireRole } from '@/lib/api-auth';
+import { inngest } from '@/lib/inngest/client';
 import { createServerSupabaseClient, createServiceRoleClient } from '@/lib/supabase/server';
+
+jest.mock('@/lib/inngest/client', () => ({
+  inngest: { send: jest.fn().mockResolvedValue(undefined) },
+  claimPaidEvent: {
+    create: jest.fn((data: unknown) => ({ name: 'capme/claim.paid', data })),
+  },
+}));
 
 jest.mock('@/lib/stripe', () => ({
   getStripe: jest.fn(),
@@ -172,7 +180,19 @@ describe('payments security routes', () => {
         }),
         { onConflict: 'stripe_id' }
       );
-      expect(claimsUpdate).toHaveBeenCalledWith({ payment_status: 'paid' });
+      expect(claimsUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payment_status: 'paid',
+          stripe_checkout_session_id: 'cs_test_123456',
+          download_token_nonce: expect.any(String),
+          download_expires_at: expect.any(String),
+          user_email: 'buyer@example.com',
+        })
+      );
+      expect(inngest.send).toHaveBeenCalledWith({
+        name: 'capme/claim.paid',
+        data: { claimId: VALID_CLAIM_ID, eventId: VALID_EVENT_ID },
+      });
       constructSpy.mockRestore();
     });
 

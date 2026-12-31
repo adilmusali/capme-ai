@@ -1,5 +1,8 @@
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
+import { computeDownloadExpiryIso, invalidateClaimArchive } from '@/lib/claim-fulfillment';
+import { claimPaidEvent, inngest } from '@/lib/inngest/client';
 import { getStripeWebhookSecret } from '@/lib/stripe';
 import { createServiceRoleClient } from '@/lib/supabase/server';
 import { isValidUuid } from '@/lib/upload-validation';
@@ -58,15 +61,26 @@ export async function POST(request: NextRequest) {
 
         // Verify optional claimId belongs to this event before linking it
         let verifiedClaimId: string | null = null;
+        let existingClaimRow: {
+          id: string;
+          event_id: string;
+          payment_status?: string;
+          download_token_nonce?: string | null;
+          download_expires_at?: string | null;
+          user_email?: string | null;
+        } | null = null;
         if (rawClaimId) {
           const { data: claimRow } = await supabase
             .from('claims')
-            .select('id, event_id')
+            .select(
+              'id, event_id, payment_status, download_token_nonce, download_expires_at, user_email'
+            )
             .eq('id', rawClaimId)
             .maybeSingle();
 
           if (claimRow && claimRow.event_id === eventId) {
             verifiedClaimId = claimRow.id;
+            existingClaimRow = claimRow;
           }
         }
 
@@ -105,11 +119,26 @@ export async function POST(request: NextRequest) {
           return NextResponse.json({ error: 'Database error' }, { status: 500 });
         }
 
-        // Mark linked claim as paid once the payment row is persisted
-        if (verifiedClaimId) {
+        // Mark linked claim as paid once the payment row is persisted (never overwriting refunded/rejected)
+        if (
+          verifiedClaimId &&
+          existingClaimRow?.payment_status !== 'refunded' &&
+          existingClaimRow?.payment_status !== 'rejected'
+        ) {
+          const nonce = existingClaimRow?.download_token_nonce ?? crypto.randomUUID();
+          const expiresAt = existingClaimRow?.download_expires_at ?? computeDownloadExpiryIso();
+          const resolvedEmail = userEmail ?? existingClaimRow?.user_email ?? null;
+
           const { error: claimUpdateError } = await supabase
             .from('claims')
-            .update({ payment_status: 'paid' })
+            .update({
+              payment_status: 'paid',
+              stripe_checkout_session_id: session.id,
+              download_token_nonce: nonce,
+              download_expires_at: expiresAt,
+              download_url: `/download/${verifiedClaimId}`,
+              ...(resolvedEmail ? { user_email: resolvedEmail } : {}),
+            })
             .eq('id', verifiedClaimId)
             .eq('event_id', eventId);
 
@@ -120,6 +149,21 @@ export async function POST(request: NextRequest) {
               dbError: claimUpdateError.message,
             });
             return NextResponse.json({ error: 'Database error' }, { status: 500 });
+          }
+
+          try {
+            await inngest.send(
+              claimPaidEvent.create({
+                claimId: verifiedClaimId,
+                eventId,
+              })
+            );
+          } catch (inngestErr) {
+            logger.warn('Failed to enqueue paid claim fulfillment job', {
+              claimId: verifiedClaimId,
+              eventId,
+              error: inngestErr instanceof Error ? inngestErr.message : String(inngestErr),
+            });
           }
         }
 
@@ -182,10 +226,15 @@ export async function POST(request: NextRequest) {
           .filter((id): id is string => typeof id === 'string' && id.length > 0);
 
         if (claimIds.length > 0) {
-          const { error: claimRefundError } = await supabase
+          const { data: refundedClaims, error: claimRefundError } = await supabase
             .from('claims')
-            .update({ payment_status: 'refunded' })
-            .in('id', claimIds);
+            .update({
+              payment_status: 'refunded',
+              download_token_nonce: null,
+              download_expires_at: null,
+            })
+            .in('id', claimIds)
+            .select('id, archive_path');
 
           if (claimRefundError) {
             logger.error('Webhook update claim refunded status error', {
@@ -193,6 +242,10 @@ export async function POST(request: NextRequest) {
               dbError: claimRefundError.message,
             });
             return NextResponse.json({ error: 'Database error' }, { status: 500 });
+          }
+
+          for (const refundedClaim of refundedClaims ?? []) {
+            await invalidateClaimArchive(refundedClaim.id, refundedClaim.archive_path, supabase);
           }
         }
 

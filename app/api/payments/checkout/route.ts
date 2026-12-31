@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
       const serviceClient = createServiceRoleClient();
       const { data: claim, error: claimError } = await serviceClient
         .from('claims')
-        .select('id, event_id, matched_media_ids, payment_status')
+        .select('id, event_id, matched_media_ids, payment_status, user_email')
         .eq('id', claimId)
         .maybeSingle();
 
@@ -63,6 +63,16 @@ export async function POST(request: NextRequest) {
       }
       if (claim.payment_status === 'paid') {
         return jsonError('This claim has already been paid', 409);
+      }
+      if (claim.payment_status === 'refunded' || claim.payment_status === 'rejected') {
+        return jsonError('This claim is no longer eligible for purchase', 400);
+      }
+
+      if (!claim.user_email) {
+        await serviceClient
+          .from('claims')
+          .update({ user_email: userEmail })
+          .eq('id', claim.id);
       }
 
       const dbMatchCount = Array.isArray(claim.matched_media_ids)

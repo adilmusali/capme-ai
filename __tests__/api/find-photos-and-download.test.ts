@@ -1,8 +1,13 @@
 import { NextRequest } from 'next/server';
 import { POST as searchPost } from '@/app/api/find-photos/search/route';
 import { GET as claimDownloadGet } from '@/app/api/claims/[id]/download/route';
+import {
+  buildAndStoreClaimArchive,
+  createClaimDownloadToken,
+} from '@/lib/claim-fulfillment';
 import { fetchPublicEventById } from '@/lib/events-api';
 import { searchEventFaces } from '@/lib/face-matching';
+import { signClaimArchiveDownloadUrl } from '@/lib/storage-urls';
 import { createServiceRoleClient } from '@/lib/supabase/server';
 import { getStripe } from '@/lib/stripe';
 import { resetRateLimitStore } from '@/lib/rate-limit';
@@ -21,6 +26,22 @@ jest.mock('@/lib/supabase/server', () => ({
 
 jest.mock('@/lib/stripe', () => ({
   getStripe: jest.fn(),
+}));
+
+jest.mock('@/lib/storage-urls', () => ({
+  signClaimArchiveDownloadUrl: jest.fn(),
+}));
+
+jest.mock('@/lib/inngest/client', () => ({
+  inngest: { send: jest.fn().mockResolvedValue(undefined) },
+  claimPaidEvent: {
+    create: jest.fn((data: unknown) => ({ name: 'capme/claim.paid', data })),
+  },
+}));
+
+jest.mock('@/lib/claim-fulfillment', () => ({
+  ...jest.requireActual('@/lib/claim-fulfillment'),
+  buildAndStoreClaimArchive: jest.fn(),
 }));
 
 const EVENT_ID = '55555555-5555-4555-8555-555555555555';
@@ -183,7 +204,27 @@ describe('find-photos search and claim ZIP download routes', () => {
   });
 
   describe('GET /api/claims/[id]/download', () => {
+    const NONCE = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
     it('blocks unpaid sessions with 402 and mismatched claims with 403', async () => {
+      (createServiceRoleClient as jest.Mock).mockReturnValue({
+        from: jest.fn().mockReturnValue({
+          select: jest.fn().mockReturnValue({
+            eq: jest.fn().mockReturnValue({
+              maybeSingle: jest.fn().mockResolvedValue({
+                data: {
+                  id: CLAIM_ID,
+                  event_id: EVENT_ID,
+                  matched_media_ids: [MEDIA_ID_1],
+                  payment_status: 'pending',
+                },
+                error: null,
+              }),
+            }),
+          }),
+        }),
+      });
+
       (getStripe as jest.Mock).mockReturnValue({
         checkout: {
           sessions: {
@@ -215,11 +256,120 @@ describe('find-photos search and claim ZIP download routes', () => {
       expect(mismatchRes.status).toBe(403);
     });
 
-    it('streams a valid ZIP archive for a verified paid claim session', async () => {
+    it('hard-blocks refunded claims with 403 even if Stripe session still reports paid', async () => {
+      (createServiceRoleClient as jest.Mock).mockReturnValue({
+        from: jest.fn().mockReturnValue({
+          select: jest.fn().mockReturnValue({
+            eq: jest.fn().mockReturnValue({
+              maybeSingle: jest.fn().mockResolvedValue({
+                data: {
+                  id: CLAIM_ID,
+                  event_id: EVENT_ID,
+                  matched_media_ids: [MEDIA_ID_1],
+                  payment_status: 'refunded',
+                },
+                error: null,
+              }),
+            }),
+          }),
+        }),
+      });
+
+      const res = await claimDownloadGet(
+        new NextRequest(
+          `http://localhost:3000/api/claims/${CLAIM_ID}/download?session_id=${SESSION_ID}`
+        ),
+        { params: { id: CLAIM_ID } }
+      );
+      expect(res.status).toBe(403);
+      expect(getStripe).not.toHaveBeenCalled();
+    });
+
+    it('validates HMAC token, rejects tampered/expired tokens, and redirects to signed archive URL', async () => {
+      const validToken = createClaimDownloadToken(CLAIM_ID, NONCE);
+      const futureIso = new Date(Date.now() + 86_400_000).toISOString();
+      const pastIso = new Date(Date.now() - 86_400_000).toISOString();
+
+      const updateEqMock = jest.fn().mockResolvedValue({ error: null });
+      const buildClient = (expiresAt: string) => ({
+        from: jest.fn((table: string) => {
+          if (table === 'claims') {
+            return {
+              select: jest.fn().mockReturnValue({
+                eq: jest.fn().mockReturnValue({
+                  maybeSingle: jest.fn().mockResolvedValue({
+                    data: {
+                      id: CLAIM_ID,
+                      event_id: EVENT_ID,
+                      matched_media_ids: [MEDIA_ID_1],
+                      payment_status: 'paid',
+                      download_token_nonce: NONCE,
+                      download_expires_at: expiresAt,
+                      archive_path: `${CLAIM_ID}/archive.zip`,
+                      archive_size_bytes: 2048,
+                      archive_status: 'ready',
+                      download_count: 1,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+              update: jest.fn().mockReturnValue({ eq: updateEqMock }),
+            };
+          }
+          return {
+            select: jest.fn().mockReturnValue({
+              eq: jest.fn().mockReturnValue({
+                maybeSingle: jest.fn().mockResolvedValue({
+                  data: { name: 'Winter Gala' },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }),
+      });
+
+      (createServiceRoleClient as jest.Mock).mockReturnValueOnce(buildClient(futureIso));
+      const badTokenRes = await claimDownloadGet(
+        new NextRequest(
+          `http://localhost:3000/api/claims/${CLAIM_ID}/download?token=tampered-token`
+        ),
+        { params: { id: CLAIM_ID } }
+      );
+      expect(badTokenRes.status).toBe(403);
+
+      (createServiceRoleClient as jest.Mock).mockReturnValueOnce(buildClient(pastIso));
+      const expiredRes = await claimDownloadGet(
+        new NextRequest(
+          `http://localhost:3000/api/claims/${CLAIM_ID}/download?token=${encodeURIComponent(validToken)}`
+        ),
+        { params: { id: CLAIM_ID } }
+      );
+      expect(expiredRes.status).toBe(410);
+
+      (createServiceRoleClient as jest.Mock).mockReturnValueOnce(buildClient(futureIso));
+      (signClaimArchiveDownloadUrl as jest.Mock).mockResolvedValue(
+        'https://signed.test/claim-archives/archive.zip'
+      );
+      const okRes = await claimDownloadGet(
+        new NextRequest(
+          `http://localhost:3000/api/claims/${CLAIM_ID}/download?token=${encodeURIComponent(validToken)}`
+        ),
+        { params: { id: CLAIM_ID } }
+      );
+      expect(okRes.status).toBe(302);
+      expect(okRes.headers.get('location')).toBe('https://signed.test/claim-archives/archive.zip');
+      expect(updateEqMock).toHaveBeenCalledWith('id', CLAIM_ID);
+    });
+
+    it('builds the archive on demand from private storage and returns JSON when ?format=json', async () => {
+      global.fetch = jest.fn();
       (getStripe as jest.Mock).mockReturnValue({
         checkout: {
           sessions: {
             retrieve: jest.fn().mockResolvedValue({
+              id: SESSION_ID,
               payment_status: 'paid',
               metadata: { claimId: CLAIM_ID },
             }),
@@ -239,9 +389,33 @@ describe('find-photos search and claim ZIP download routes', () => {
                       event_id: EVENT_ID,
                       matched_media_ids: [MEDIA_ID_1],
                       payment_status: 'paid',
+                      download_token_nonce: NONCE,
+                      download_expires_at: '2027-01-07T00:00:00.000Z',
+                      archive_path: null,
+                      archive_size_bytes: null,
+                      archive_status: 'none',
+                      download_count: 0,
                     },
                     error: null,
                   }),
+                }),
+              }),
+            };
+          }
+          if (table === 'payments') {
+            return {
+              select: jest.fn().mockReturnValue({
+                eq: jest.fn().mockReturnValue({
+                  maybeSingle: jest.fn().mockResolvedValue({ data: { status: 'succeeded' }, error: null }),
+                }),
+              }),
+            };
+          }
+          if (table === 'events') {
+            return {
+              select: jest.fn().mockReturnValue({
+                eq: jest.fn().mockReturnValue({
+                  maybeSingle: jest.fn().mockResolvedValue({ data: { name: 'Gala' }, error: null }),
                 }),
               }),
             };
@@ -250,7 +424,7 @@ describe('find-photos search and claim ZIP download routes', () => {
             select: jest.fn().mockReturnValue({
               eq: jest.fn().mockReturnValue({
                 in: jest.fn().mockResolvedValue({
-                  data: [{ id: MEDIA_ID_1, file_url: 'https://cdn.example.com/photo-1.jpg' }],
+                  data: [{ id: MEDIA_ID_1, file_size_bytes: 1024 }],
                   error: null,
                 }),
               }),
@@ -259,26 +433,28 @@ describe('find-photos search and claim ZIP download routes', () => {
         }),
       });
 
-      global.fetch = jest.fn().mockResolvedValue({
-        ok: true,
-        arrayBuffer: async () => JPEG_BYTES.buffer.slice(0),
-      } as unknown as Response);
+      (buildAndStoreClaimArchive as jest.Mock).mockResolvedValue({
+        archivePath: `${CLAIM_ID}/archive.zip`,
+        archiveSizeBytes: 2048,
+        fileCount: 1,
+      });
+      (signClaimArchiveDownloadUrl as jest.Mock).mockResolvedValue(
+        'https://signed.test/claim-archives/on-demand.zip'
+      );
 
       const res = await claimDownloadGet(
         new NextRequest(
-          `http://localhost:3000/api/claims/${CLAIM_ID}/download?session_id=${SESSION_ID}`
+          `http://localhost:3000/api/claims/${CLAIM_ID}/download?session_id=${SESSION_ID}&format=json`
         ),
         { params: { id: CLAIM_ID } }
       );
+      const body = await res.json();
 
       expect(res.status).toBe(200);
-      expect(res.headers.get('Content-Type')).toBe('application/zip');
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      // ZIP local file header magic signature: PK\x03\x04
-      expect(bytes[0]).toBe(0x50);
-      expect(bytes[1]).toBe(0x4b);
-      expect(bytes[2]).toBe(0x03);
-      expect(bytes[3]).toBe(0x04);
+      expect(body.status).toBe('ready');
+      expect(body.downloadUrl).toBe('https://signed.test/claim-archives/on-demand.zip');
+      expect(buildAndStoreClaimArchive).toHaveBeenCalledTimes(1);
+      expect(global.fetch).not.toHaveBeenCalled();
     });
   });
 });

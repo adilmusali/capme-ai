@@ -3,6 +3,8 @@ import { getStripe } from '@/lib/stripe';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { jsonError } from '@/lib/api-response';
 import { logger } from '@/lib/logger';
+import { createServiceRoleClient } from '@/lib/supabase/server';
+import { isValidUuid } from '@/lib/upload-validation';
 
 const STRIPE_CHECKOUT_SESSION_ID_REGEX = /^cs_(test|live)_[A-Za-z0-9]+$/;
 
@@ -46,14 +48,45 @@ export async function GET(request: NextRequest) {
     const metadata = session.metadata ?? {};
     const rawEmail =
       session.customer_email ?? session.customer_details?.email ?? metadata.userEmail ?? '';
+    const claimId = isValidUuid(metadata.claimId) ? metadata.claimId : null;
+
+    let archiveStatus: string | null = null;
+    let downloadExpiresAt: string | null = null;
+    let emailSent = false;
+
+    if (claimId) {
+      try {
+        const serviceClient = createServiceRoleClient();
+        const { data: claim } = await serviceClient
+          .from('claims')
+          .select('payment_status, archive_status, download_expires_at, fulfillment_email_sent_at')
+          .eq('id', claimId)
+          .maybeSingle();
+
+        if (claim?.payment_status === 'refunded') {
+          return NextResponse.json({ verified: true, paid: false, refunded: true }, { status: 200 });
+        }
+        if (claim) {
+          archiveStatus = claim.archive_status ?? null;
+          downloadExpiresAt = claim.download_expires_at ?? null;
+          emailSent = Boolean(claim.fulfillment_email_sent_at);
+        }
+      } catch {
+        // Non-fatal: return Stripe-verified metadata even if claim lookup is unavailable.
+      }
+    }
 
     return NextResponse.json({
       verified: true,
       paid: true,
-      claimId: metadata.claimId ?? null,
+      refunded: false,
+      claimId,
       eventName: metadata.eventName ?? '',
       matchCount: parseInt(metadata.matchCount ?? '0', 10) || 0,
       email: rawEmail ? maskEmail(rawEmail) : '',
+      archiveStatus,
+      downloadExpiresAt,
+      emailSent,
     });
   } catch (err) {
     if (process.env.NODE_ENV === 'development') {
