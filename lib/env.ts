@@ -32,6 +32,47 @@ const DEFAULT_REKOGNITION_MATCH_THRESHOLD = 85;
 const MIN_REKOGNITION_MATCH_THRESHOLD = 50;
 const MAX_REKOGNITION_MATCH_THRESHOLD = 99;
 
+const MIN_DOWNLOAD_TOKEN_SECRET_LENGTH = 32;
+const DEV_FALLBACK_DOWNLOAD_TOKEN_SECRET = 'capme-dev-download-token-secret-do-not-use-in-prod';
+const DEFAULT_DOWNLOAD_LINK_TTL_DAYS = 7;
+const MIN_DOWNLOAD_LINK_TTL_DAYS = 1;
+const MAX_DOWNLOAD_LINK_TTL_DAYS = 30;
+
+const EMAIL_ADDRESS_REGEX = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+const DISPLAY_EMAIL_REGEX = /^[^<>@]+<\s*[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+\s*>$/;
+
+function isValidEmailSender(value: string): boolean {
+  const trimmed = value.trim();
+  return EMAIL_ADDRESS_REGEX.test(trimmed) || DISPLAY_EMAIL_REGEX.test(trimmed);
+}
+
+export const downloadTokenSecretSchema = z
+  .string()
+  .trim()
+  .min(MIN_DOWNLOAD_TOKEN_SECRET_LENGTH, {
+    message: `Must be at least ${MIN_DOWNLOAD_TOKEN_SECRET_LENGTH} characters`,
+  });
+
+export const emailEnvSchema = z.object({
+  RESEND_API_KEY: nonEmptyString,
+  EMAIL_FROM: nonEmptyString.refine(isValidEmailSender, {
+    message: 'Must be a valid email address or "Name <email@domain>"',
+  }),
+  EMAIL_REPLY_TO: z
+    .string()
+    .trim()
+    .refine((val) => EMAIL_ADDRESS_REGEX.test(val), {
+      message: 'Must be a valid email address',
+    })
+    .optional(),
+});
+
+export interface EmailConfig {
+  apiKey: string;
+  from: string;
+  replyTo?: string;
+}
+
 export const rekognitionEnvSchema = z.object({
   AWS_REKOGNITION_REGION: nonEmptyString,
   AWS_ACCESS_KEY_ID: nonEmptyString,
@@ -201,5 +242,79 @@ export function getRekognitionConfig(env: NodeJS.ProcessEnv = process.env): Reko
     collectionPrefix:
       parsed.data.AWS_REKOGNITION_COLLECTION_PREFIX ?? DEFAULT_REKOGNITION_COLLECTION_PREFIX,
     matchThreshold,
+  };
+}
+
+/**
+ * Returns the server secret used to sign portable paid-claim download tokens.
+ * Enforces a minimum 32-character secret in production and falls back to a
+ * deterministic development-only secret when unset outside production.
+ */
+export function getDownloadTokenSecret(env: NodeJS.ProcessEnv = process.env): string {
+  const raw = env.DOWNLOAD_TOKEN_SECRET?.trim();
+  const isProd = env.NODE_ENV === 'production';
+
+  if (!raw) {
+    if (isProd) {
+      throw new Error(
+        'Download token configuration error: missing DOWNLOAD_TOKEN_SECRET'
+      );
+    }
+    return DEV_FALLBACK_DOWNLOAD_TOKEN_SECRET;
+  }
+
+  const parsed = downloadTokenSecretSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error(
+      'Download token configuration error: invalid DOWNLOAD_TOKEN_SECRET'
+    );
+  }
+
+  return parsed.data;
+}
+
+/**
+ * Returns the lifetime (in days) for portable paid-claim download links,
+ * clamped safely between 1 and 30 days (defaults to 7).
+ */
+export function getDownloadLinkTtlDays(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.DOWNLOAD_LINK_TTL_DAYS?.trim();
+  if (!raw) return DEFAULT_DOWNLOAD_LINK_TTL_DAYS;
+
+  const numeric = Number(raw);
+  if (!Number.isFinite(numeric)) return DEFAULT_DOWNLOAD_LINK_TTL_DAYS;
+
+  return Math.min(
+    MAX_DOWNLOAD_LINK_TTL_DAYS,
+    Math.max(MIN_DOWNLOAD_LINK_TTL_DAYS, Math.floor(numeric))
+  );
+}
+
+/**
+ * Checks whether transactional email credentials (Resend) are configured.
+ */
+export function isEmailConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(env.RESEND_API_KEY?.trim() && env.EMAIL_FROM?.trim());
+}
+
+/**
+ * Validates and returns transactional email provider configuration.
+ */
+export function getEmailConfig(env: NodeJS.ProcessEnv = process.env): EmailConfig {
+  const rawReplyTo = env.EMAIL_REPLY_TO?.trim();
+  const parsed = emailEnvSchema.safeParse({
+    RESEND_API_KEY: env.RESEND_API_KEY,
+    EMAIL_FROM: env.EMAIL_FROM,
+    EMAIL_REPLY_TO: rawReplyTo ? rawReplyTo : undefined,
+  });
+
+  if (!parsed.success) {
+    throw new Error(formatEnvIssues('Transactional email configuration error', parsed.error.issues));
+  }
+
+  return {
+    apiKey: parsed.data.RESEND_API_KEY,
+    from: parsed.data.EMAIL_FROM,
+    ...(parsed.data.EMAIL_REPLY_TO ? { replyTo: parsed.data.EMAIL_REPLY_TO } : {}),
   };
 }

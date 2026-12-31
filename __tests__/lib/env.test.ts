@@ -1,8 +1,12 @@
 import {
   checkEnvReadiness,
+  getDownloadLinkTtlDays,
+  getDownloadTokenSecret,
+  getEmailConfig,
   getPublicSupabaseEnv,
   getRekognitionConfig,
   getServiceRoleSupabaseEnv,
+  isEmailConfigured,
   isRekognitionConfigured,
 } from '@/lib/env';
 
@@ -131,5 +135,84 @@ describe('env validation helpers', () => {
         AWS_REKOGNITION_COLLECTION_PREFIX: 'bad prefix/with spaces',
       })
     ).toThrow(/AWS_REKOGNITION_COLLECTION_PREFIX/);
+  });
+
+  it('validates DOWNLOAD_TOKEN_SECRET with dev fallback and production enforcement', () => {
+    const devFallback = getDownloadTokenSecret({ NODE_ENV: 'development' });
+    expect(devFallback.length).toBeGreaterThanOrEqual(32);
+
+    expect(() => getDownloadTokenSecret({ NODE_ENV: 'production' })).toThrow(
+      /DOWNLOAD_TOKEN_SECRET/
+    );
+
+    expect(() =>
+      getDownloadTokenSecret({
+        NODE_ENV: 'test',
+        DOWNLOAD_TOKEN_SECRET: 'too-short-secret',
+      })
+    ).toThrow(/DOWNLOAD_TOKEN_SECRET/);
+
+    const validSecret = 'a'.repeat(32);
+    expect(
+      getDownloadTokenSecret({
+        NODE_ENV: 'production',
+        DOWNLOAD_TOKEN_SECRET: `  ${validSecret}  `,
+      })
+    ).toBe(validSecret);
+  });
+
+  it('clamps DOWNLOAD_LINK_TTL_DAYS safely between 1 and 30 days', () => {
+    expect(getDownloadLinkTtlDays({ NODE_ENV: 'test' })).toBe(7);
+    expect(getDownloadLinkTtlDays({ NODE_ENV: 'test', DOWNLOAD_LINK_TTL_DAYS: '14' })).toBe(14);
+    expect(getDownloadLinkTtlDays({ NODE_ENV: 'test', DOWNLOAD_LINK_TTL_DAYS: '0' })).toBe(1);
+    expect(getDownloadLinkTtlDays({ NODE_ENV: 'test', DOWNLOAD_LINK_TTL_DAYS: '90' })).toBe(30);
+    expect(getDownloadLinkTtlDays({ NODE_ENV: 'test', DOWNLOAD_LINK_TTL_DAYS: 'abc' })).toBe(7);
+  });
+
+  it('validates transactional email config and detects unconfigured environments', () => {
+    expect(isEmailConfigured({ NODE_ENV: 'test' })).toBe(false);
+    expect(
+      isEmailConfigured({
+        NODE_ENV: 'test',
+        RESEND_API_KEY: 're_test_123',
+      })
+    ).toBe(false);
+    expect(
+      isEmailConfigured({
+        NODE_ENV: 'test',
+        RESEND_API_KEY: 're_test_123',
+        EMAIL_FROM: 'Capme AI <photos@capme.ai>',
+      })
+    ).toBe(true);
+
+    expect(
+      getEmailConfig({
+        NODE_ENV: 'test',
+        RESEND_API_KEY: 're_test_123',
+        EMAIL_FROM: 'Capme AI <photos@capme.ai>',
+        EMAIL_REPLY_TO: 'support@capme.ai',
+      })
+    ).toEqual({
+      apiKey: 're_test_123',
+      from: 'Capme AI <photos@capme.ai>',
+      replyTo: 'support@capme.ai',
+    });
+
+    expect(() =>
+      getEmailConfig({
+        NODE_ENV: 'test',
+        RESEND_API_KEY: 're_test_123',
+        EMAIL_FROM: 'not-an-email',
+      })
+    ).toThrow(/EMAIL_FROM/);
+
+    expect(() =>
+      getEmailConfig({
+        NODE_ENV: 'test',
+        RESEND_API_KEY: 're_test_123',
+        EMAIL_FROM: 'photos@capme.ai',
+        EMAIL_REPLY_TO: 'invalid-reply-to',
+      })
+    ).toThrow(/EMAIL_REPLY_TO/);
   });
 });

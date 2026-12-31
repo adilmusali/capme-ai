@@ -38,6 +38,14 @@ Optional (enable later when you wire webhooks):
 
 - `STRIPE_WEBHOOK_SECRET`
 
+### Paid ZIP Fulfillment & Transactional Email
+
+- `DOWNLOAD_TOKEN_SECRET` (**server-only**, minimum 32 random characters; signs portable guest download links)
+- `DOWNLOAD_LINK_TTL_DAYS` (optional, `1`–`30`, defaults to `7`)
+- `RESEND_API_KEY` (**server-only**, optional in local dev; required in production to email receipt & download links)
+- `EMAIL_FROM` (verified Resend sender, e.g. `Capme AI <photos@your-domain.com>`)
+- `EMAIL_REPLY_TO` (optional support reply-to email address)
+
 ## Deploy steps (Vercel)
 
 1. Push your repository to GitHub (or another git provider Vercel supports).
