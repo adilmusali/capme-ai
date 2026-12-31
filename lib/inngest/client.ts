@@ -22,6 +22,11 @@ export interface PreviewsRegenerateRequestedEventData {
   onlyPendingOrFailed?: boolean;
 }
 
+export interface ClaimPaidEventData {
+  claimId: string;
+  eventId: string;
+}
+
 export const uploadCreatedEvent = eventType('capme/upload.created', {
   schema: staticSchema<UploadCreatedEventData & Record<string, unknown>>(),
 });
@@ -36,6 +41,10 @@ export const facesReindexRequestedEvent = eventType('capme/faces.reindex.request
 
 export const previewsRegenerateRequestedEvent = eventType('capme/previews.regenerate.requested', {
   schema: staticSchema<PreviewsRegenerateRequestedEventData & Record<string, unknown>>(),
+});
+
+export const claimPaidEvent = eventType('capme/claim.paid', {
+  schema: staticSchema<ClaimPaidEventData & Record<string, unknown>>(),
 });
 
 const useLocalInngestDev =

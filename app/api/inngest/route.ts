@@ -1,6 +1,10 @@
 import { serve } from 'inngest/next';
 import { inngest } from '@/lib/inngest/client';
 import {
+  cleanupExpiredClaimArchivesFn,
+  fulfillPaidClaimFn,
+} from '@/lib/inngest/functions/claim-fulfillment';
+import {
   cleanupUploadFacesFn,
   indexUploadFacesFn,
   reindexPendingUploadsFn,
@@ -18,5 +22,7 @@ export const { GET, POST, PUT } = serve({
     reindexPendingUploadsFn,
     generateUploadPreviewFn,
     regenerateEventPreviewsFn,
+    fulfillPaidClaimFn,
+    cleanupExpiredClaimArchivesFn,
   ],
 });
