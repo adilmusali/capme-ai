@@ -20,6 +20,8 @@ import {
   ChevronRight,
   Info,
   Loader2,
+  Film,
+  ImageIcon,
 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
@@ -33,6 +35,7 @@ interface MatchResult {
   url: string;
   confidence: number;
   isVideo: boolean;
+  previewAvailable?: boolean;
 }
 
 const ALLOWED_SELFIE_MIME_TYPES = new Set([
@@ -603,24 +606,45 @@ function FindPhotosPageInner() {
                       className="relative group text-left focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 focus:ring-offset-background rounded-lg"
                       onClick={() => setActiveIndex(index)}
                     >
-                      <div className="aspect-square rounded-lg overflow-hidden bg-gray-100 relative">
-                        <img
-                          src={match.url}
-                          alt="Matched photo"
-                          className="w-full h-full object-cover filter blur-sm group-hover:blur-none transition-all duration-300"
-                        />
-                        <div className="absolute inset-0 bg-black/20 flex items-center justify-center opacity-100 group-hover:opacity-0 transition-opacity">
-                          <div className="text-white text-xs font-medium bg-black/50 px-2 py-1 rounded">
-                            PREVIEW
+                      <div className="aspect-square rounded-lg overflow-hidden bg-gray-100 dark:bg-zinc-900 relative">
+                        {match.url && match.previewAvailable !== false ? (
+                          <img
+                            src={match.url}
+                            alt="Watermarked matched photo preview"
+                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex flex-col items-center justify-center gap-2 p-3 text-center text-muted-foreground">
+                            {match.isVideo ? (
+                              <>
+                                <Film className="w-8 h-8 opacity-70" />
+                                <span className="text-xs font-medium">
+                                  Video included in ZIP
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <ImageIcon className="w-8 h-8 opacity-70" />
+                                <span className="text-xs font-medium">
+                                  Preview preparing…
+                                </span>
+                              </>
+                            )}
                           </div>
-                        </div>
+                        )}
                         <Badge variant="secondary" className="absolute top-2 right-2 text-xs">
                           {(match.confidence * 100).toFixed(0)}%
                         </Badge>
-                        {match.isVideo && (
+                        {match.isVideo ? (
                           <div className="absolute bottom-2 left-2">
-                            <Badge variant="outline" className="text-xs">
+                            <Badge variant="outline" className="text-xs bg-black/60 text-white border-white/20">
                               VIDEO
+                            </Badge>
+                          </div>
+                        ) : (
+                          <div className="absolute bottom-2 left-2">
+                            <Badge variant="outline" className="text-[10px] bg-black/55 text-white border-white/20">
+                              PREVIEW
                             </Badge>
                           </div>
                         )}
@@ -633,11 +657,11 @@ function FindPhotosPageInner() {
                   <AlertCircle className="w-5 h-5 text-blue-500 flex-shrink-0 mt-0.5" />
                   <div className="text-sm">
                     <p className="font-medium text-blue-900 dark:text-blue-100 mb-1">
-                      Preview Mode
+                      Watermarked Preview
                     </p>
                     <p className="text-blue-700 dark:text-blue-300">
-                      Photos are blurred for preview. Complete checkout to download full-resolution
-                      images and videos in a ZIP file.
+                      Low-resolution watermarked previews are shown for verification. Complete
+                      checkout to download full-resolution, watermark-free originals in a ZIP file.
                     </p>
                   </div>
                 </div>
@@ -685,11 +709,29 @@ function FindPhotosPageInner() {
 
             <div className="max-w-5xl w-full max-h-[80vh] flex flex-col items-center gap-4">
               <div className="w-full h-full flex items-center justify-center">
-                <img
-                  src={matches[activeIndex].url}
-                  alt="Matched photo"
-                  className="max-h-[70vh] w-auto rounded-xl shadow-2xl object-contain"
-                />
+                {matches[activeIndex].url && matches[activeIndex].previewAvailable !== false ? (
+                  <img
+                    src={matches[activeIndex].url}
+                    alt="Watermarked matched photo preview"
+                    className="max-h-[70vh] w-auto rounded-xl shadow-2xl object-contain"
+                  />
+                ) : (
+                  <div className="flex flex-col items-center justify-center gap-3 rounded-xl bg-white/10 px-10 py-14 text-white/80">
+                    {matches[activeIndex].isVideo ? (
+                      <>
+                        <Film className="w-12 h-12" />
+                        <p className="text-sm">
+                          Full-resolution video will be included in your purchased ZIP archive.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <ImageIcon className="w-12 h-12" />
+                        <p className="text-sm">Preview is still being prepared.</p>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
               <div className="flex items-center justify-between w-full text-xs md:text-sm text-white/80">
                 <span>

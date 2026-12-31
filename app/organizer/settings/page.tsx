@@ -327,7 +327,9 @@ export default function OrganizerSettingsPage() {
               <CardTitle className="flex items-center gap-2">
                 <Shield className="w-5 h-5 text-emerald-500" /> Content Protection
               </CardTitle>
-              <CardDescription>Apply watermarks to unpaid/preview photos</CardDescription>
+              <CardDescription>
+                Apply server-side watermarks to newly generated guest preview photos
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="flex items-center justify-between p-4 border rounded-lg bg-gray-50/50 dark:bg-black/20">

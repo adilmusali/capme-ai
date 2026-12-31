@@ -15,6 +15,8 @@ import {
   Shield,
   CheckCircle,
   Package,
+  Loader2,
+  Mail,
 } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -33,6 +35,9 @@ interface VerifiedPaymentData {
   eventName: string;
   matchCount: number;
   email: string;
+  archiveStatus?: string | null;
+  downloadExpiresAt?: string | null;
+  emailSent?: boolean;
 }
 
 export default function PaymentPage() {
@@ -52,6 +57,7 @@ function PaymentPageInner() {
   const [paymentCompleted, setPaymentCompleted] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [successData, setSuccessData] = useState<VerifiedPaymentData | null>(null);
+  const [archiveBuilding, setArchiveBuilding] = useState(false);
 
   const eventId = searchParams.get('event') || '';
   const claimId = searchParams.get('claimId') || '';
@@ -88,14 +94,54 @@ function PaymentPageInner() {
               eventName: data.eventName || eventName,
               matchCount: data.matchCount || matchCount,
               email: data.email || '',
+              archiveStatus: typeof data.archiveStatus === 'string' ? data.archiveStatus : null,
+              downloadExpiresAt:
+                typeof data.downloadExpiresAt === 'string' ? data.downloadExpiresAt : null,
+              emailSent: Boolean(data.emailSent),
             });
+            if (data.archiveStatus === 'building') {
+              setArchiveBuilding(true);
+            }
             toast.success('Payment successful!');
+          } else if (data.refunded) {
+            toast.error('This payment has been refunded and download access was revoked.');
           }
         })
         .catch(() => toast.error('Could not verify payment'))
         .finally(() => setVerifying(false));
     }
   }, [successParam, sessionId, paymentCompleted, verifying, eventName, matchCount]);
+
+  useEffect(() => {
+    if (!paymentCompleted || !archiveBuilding || !successData?.claimId || !sessionId) return;
+    let cancelled = false;
+    const timer = setInterval(() => {
+      fetch(
+        `/api/claims/${encodeURIComponent(successData.claimId!)}/download?session_id=${encodeURIComponent(sessionId)}&format=json`
+      )
+        .then((res) => res.json())
+        .then((data) => {
+          if (!cancelled && data.status === 'ready') {
+            setArchiveBuilding(false);
+            setSuccessData((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    archiveStatus: 'ready',
+                    downloadExpiresAt: data.downloadExpiresAt ?? prev.downloadExpiresAt,
+                  }
+                : prev
+            );
+          }
+        })
+        .catch(() => {});
+    }, 2000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [paymentCompleted, archiveBuilding, successData?.claimId, sessionId]);
 
   useEffect(() => {
     if (canceled === '1') {
@@ -207,12 +253,30 @@ function PaymentPageInner() {
                     <a href={downloadUrl} className="inline-block">
                       <Button
                         size="lg"
+                        disabled={archiveBuilding}
                         className="bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white"
                       >
-                        <Download className="w-5 h-5 mr-2" />
-                        Download ZIP Now
+                        {archiveBuilding ? (
+                          <>
+                            <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                            Preparing High-Res ZIP…
+                          </>
+                        ) : (
+                          <>
+                            <Download className="w-5 h-5 mr-2" />
+                            Download ZIP Now
+                          </>
+                        )}
                       </Button>
                     </a>
+                  )}
+                  {displayEmail && (
+                    <p className="text-xs text-gray-600 dark:text-gray-300 flex items-center justify-center gap-1.5">
+                      <Mail className="w-3.5 h-3.5" />
+                      {successData?.emailSent
+                        ? `A backup download link was emailed to ${displayEmail}.`
+                        : `Your receipt and backup download link will be emailed to ${displayEmail}.`}
+                    </p>
                   )}
                 </div>
 

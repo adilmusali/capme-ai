@@ -264,26 +264,17 @@ function MediaLibraryViewInner({
     }
   };
 
-  const handleDownloadMedia = async (media: MediaFile) => {
-    if (!media.url) return;
+  const handleDownloadMedia = (media: MediaFile) => {
     setDownloadingId(media.id);
     try {
-      const res = await fetch(media.url);
-      if (!res.ok) throw new Error('Download failed');
-      const blob = await res.blob();
-      const objectUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = objectUrl;
-      a.download = media.filename || 'media';
+      a.href = `/api/uploads/${encodeURIComponent(media.id)}/download`;
+      a.rel = 'noopener noreferrer';
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(objectUrl);
-    } catch {
-      // Fallback when cross-origin storage headers block direct blob fetches.
-      window.open(media.url, '_blank', 'noopener,noreferrer');
     } finally {
-      setDownloadingId(null);
+      setTimeout(() => setDownloadingId((prev) => (prev === media.id ? null : prev)), 600);
     }
   };
 
