@@ -56,6 +56,21 @@ Optional (enable later when you wire webhooks):
 4. Add the environment variables above.
 5. Deploy.
 
+## Private Storage & Watermarked Preview Rollout
+
+Follow this exact zero-downtime order when rolling out private storage for `event-uploads`:
+
+1. **Apply pre-cutover additive migrations** (`20261231000001` through `20261231000004`) to create `branding-assets`, `event-previews`, and `claim-archives` and add preview/fulfillment columns while `event-uploads` remains public.
+2. **Deploy the application & sync Inngest** (`/api/inngest`) with `DOWNLOAD_TOKEN_SECRET` (and optionally `RESEND_API_KEY` + `EMAIL_FROM`) configured in Vercel.
+3. **Run the backfill script**:
+   - Dry-run check: `node scripts/backfill-private-storage.mjs --dry-run`
+   - Apply backfill: `node scripts/backfill-private-storage.mjs --apply`
+   - Confirm the report prints `Ready for event-uploads lockdown: YES` and exits `0`.
+4. **Apply the lockdown cutover migration** (`20261231000005_lockdown_event_uploads_private.sql`) to set `event-uploads.public = false` and drop the public read policy.
+5. **Post-cutover verification**:
+   - Confirm direct unauthenticated `GET` to `/storage/v1/object/public/event-uploads/<path>` fails (`400`/`404`).
+   - Confirm organizer logos, `/organizer/media`, `/admin/media`, `/admin/faces`, `/find-photos` watermarked previews, and paid ZIP downloads all succeed.
+
 ## Post-deploy verification (quick smoke test)
 
 ### Health endpoint
