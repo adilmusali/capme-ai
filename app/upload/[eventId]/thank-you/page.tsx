@@ -4,13 +4,15 @@ import { useParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { 
-  CheckCircle, 
-  Camera, 
+import { GuestHeader } from '@/components/guest-header';
+import { ThemeToggle } from '@/components/theme-toggle';
+import {
+  CheckCircle,
+  Camera,
   Upload,
   ArrowRight,
   Home,
-  Search
+  Search,
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -19,33 +21,34 @@ export default function ThankYouPage() {
   const eventId = (params?.eventId as string) || '';
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
-      <div className="container mx-auto px-4 py-16">
+    <div className="min-h-screen bg-background">
+      <GuestHeader right={<ThemeToggle />} />
+      <div className="container mx-auto px-4 py-14">
         <div className="max-w-2xl mx-auto text-center">
-          <div className="w-20 h-20 mx-auto mb-8 rounded-full bg-gradient-to-r from-green-400 to-green-600 flex items-center justify-center animate-pulse">
-            <CheckCircle className="w-12 h-12 text-white" />
+          <div className="w-16 h-16 mx-auto mb-6 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <CheckCircle className="w-9 h-9" />
           </div>
 
-          <Card className="glass-effect border-0 mb-8">
+          <Card variant="elevated" className="mb-8">
             <CardHeader>
               <Badge variant="secondary" className="mx-auto mb-4 w-fit">
                 <Upload className="w-4 h-4 mr-2" />
                 Upload Complete
               </Badge>
-              <CardTitle className="text-3xl md:text-4xl font-bold mb-4">
+              <CardTitle className="text-3xl md:text-4xl font-bold mb-3">
                 Thank You!
               </CardTitle>
-              <p className="text-xl text-gray-600 dark:text-gray-300">
+              <p className="text-lg text-muted-foreground">
                 Your media has been successfully uploaded and processed with AI
               </p>
             </CardHeader>
             <CardContent className="space-y-6">
-              <div className="bg-gradient-to-r from-purple-100 to-cyan-100 dark:from-purple-900/20 dark:to-cyan-900/20 rounded-lg p-6">
+              <div className="bg-muted/50 border border-border/60 rounded-lg p-6">
                 <h3 className="font-semibold mb-2 flex items-center gap-2">
-                  <Camera className="w-5 h-5 text-purple-600" />
+                  <Camera className="w-5 h-5 text-primary" />
                   What happens next?
                 </h3>
-                <ul className="text-sm text-gray-600 dark:text-gray-300 space-y-2 text-left">
+                <ul className="text-sm text-muted-foreground space-y-2 text-left">
                   <li>• Your photos are being processed with AI face detection</li>
                   <li>• Faces are extracted and stored securely for matching</li>
                   <li>• Anyone can now find photos containing their face</li>
@@ -54,8 +57,11 @@ export default function ThankYouPage() {
               </div>
 
               <div className="text-center">
-                <p className="text-sm text-gray-500 mb-4">
-                  Event ID: <span className="font-mono bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded">{eventId}</span>
+                <p className="text-sm text-muted-foreground">
+                  Event ID:{' '}
+                  <span className="font-mono bg-muted px-2 py-1 rounded text-foreground">
+                    {eventId}
+                  </span>
                 </p>
               </div>
             </CardContent>
@@ -70,29 +76,29 @@ export default function ThankYouPage() {
                 </Button>
               </Link>
               <Link href="/find-photos">
-                <Button size="lg" className="bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white">
+                <Button size="lg" variant="brand">
                   <Search className="w-5 h-5 mr-2" />
                   Find My Photos
                   <ArrowRight className="w-5 h-5 ml-2" />
                 </Button>
               </Link>
             </div>
-            
+
             <Link href="/">
-              <Button variant="ghost" className="text-gray-500">
+              <Button variant="ghost" className="text-muted-foreground">
                 <Home className="w-4 h-4 mr-2" />
                 Back to Homepage
               </Button>
             </Link>
           </div>
 
-          <Card className="mt-12 glass-effect border-0">
+          <Card variant="subtle" className="mt-12">
             <CardContent className="p-6">
-              <h3 className="font-semibold mb-3">📱 Share with Friends</h3>
-              <p className="text-sm text-gray-600 dark:text-gray-300 mb-4">
+              <h3 className="font-semibold mb-2">Share with Friends</h3>
+              <p className="text-sm text-muted-foreground mb-4">
                 Tell others about this event so they can upload their photos too!
               </p>
-              <div className="bg-gray-100 dark:bg-gray-800 rounded-lg p-4 text-sm font-mono break-all">
+              <div className="bg-background border border-border/60 rounded-lg p-3 text-sm font-mono break-all">
                 {typeof window !== 'undefined' && `${window.location.origin}/upload/${eventId}`}
               </div>
             </CardContent>

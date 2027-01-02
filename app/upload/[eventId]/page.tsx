@@ -174,10 +174,10 @@ export default function EventUploadPage() {
 
   if (eventLoading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 flex items-center justify-center">
+      <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
-          <Camera className="w-10 h-10 animate-pulse text-purple-500" />
-          <p className="text-sm text-gray-500 dark:text-gray-400">Loading event...</p>
+          <Camera className="w-10 h-10 animate-pulse text-primary" />
+          <p className="text-sm text-muted-foreground">Loading event...</p>
         </div>
       </div>
     );
@@ -185,8 +185,8 @@ export default function EventUploadPage() {
 
   if (eventError || !event) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 flex items-center justify-center px-4">
-        <Card className="max-w-md w-full">
+      <div className="min-h-screen bg-background flex items-center justify-center px-4">
+        <Card variant="elevated" className="max-w-md w-full">
           <CardHeader>
             <div className="flex items-center gap-2 text-destructive">
               <AlertCircle className="w-6 h-6 flex-shrink-0" />
@@ -218,8 +218,8 @@ export default function EventUploadPage() {
   const uploadBlocked = getGuestUploadBlockedReason(event);
   if (uploadBlocked) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 flex items-center justify-center px-4">
-        <Card className="max-w-md w-full">
+      <div className="min-h-screen bg-background flex items-center justify-center px-4">
+        <Card variant="elevated" className="max-w-md w-full">
           <CardHeader>
             <div className="flex items-center gap-2 text-amber-600 dark:text-amber-500">
               <Lock className="w-6 h-6 flex-shrink-0" />
@@ -254,11 +254,11 @@ export default function EventUploadPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
+    <div className="min-h-screen bg-background">
       <GuestHeader
         right={
           <Link href="/">
-            <Button variant="outline">
+            <Button variant="outline" size="sm">
               <X className="w-4 h-4 mr-2" />
               Close
             </Button>
@@ -266,17 +266,17 @@ export default function EventUploadPage() {
         }
       />
 
-      <div className="container mx-auto px-4 py-8">
+      <div className="container mx-auto px-4 py-10">
         <div className="max-w-4xl mx-auto space-y-8">
           <div className="space-y-1">
-            <h1 className="text-2xl font-bold">Upload Event Photos</h1>
-            <p className="text-gray-600 dark:text-gray-300">
+            <h1 className="text-2xl md:text-3xl font-bold">Upload Event Photos</h1>
+            <p className="text-muted-foreground">
               {event.name}
               {event.date && <span className="ml-2 text-sm">({event.date})</span>}
             </p>
           </div>
 
-          <Card>
+          <Card variant="elevated">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Upload className="w-5 h-5" />
@@ -349,9 +349,9 @@ export default function EventUploadPage() {
             <div className="flex justify-center">
               <Button
                 size="lg"
+                variant="brand"
                 onClick={handleSubmit}
                 disabled={isSubmitting || !hasPendingOrFailed}
-                className="bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white"
               >
                 {isSubmitting ? (
                   <>

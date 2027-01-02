@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,6 +17,8 @@ import {
   Package,
   Loader2,
   Mail,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -56,8 +58,10 @@ function PaymentPageInner() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [paymentCompleted, setPaymentCompleted] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const [verificationError, setVerificationError] = useState<string | null>(null);
   const [successData, setSuccessData] = useState<VerifiedPaymentData | null>(null);
   const [archiveBuilding, setArchiveBuilding] = useState(false);
+  const verifiedSessionRef = useRef<string | null>(null);
 
   const eventId = searchParams.get('event') || '';
   const claimId = searchParams.get('claimId') || '';
@@ -81,36 +85,63 @@ function PaymentPageInner() {
     }
   }, [eventId, matchCount, successParam, sessionId, router]);
 
-  useEffect(() => {
-    if (successParam === '1' && sessionId && !paymentCompleted && !verifying) {
-      setVerifying(true);
-      fetch(`/api/payments/verify-session?session_id=${encodeURIComponent(sessionId)}`)
-        .then((res) => res.json())
-        .then((data) => {
-          if (data.verified && data.paid) {
-            setPaymentCompleted(true);
-            setSuccessData({
-              claimId: typeof data.claimId === 'string' && data.claimId ? data.claimId : null,
-              eventName: data.eventName || eventName,
-              matchCount: data.matchCount || matchCount,
-              email: data.email || '',
-              archiveStatus: typeof data.archiveStatus === 'string' ? data.archiveStatus : null,
-              downloadExpiresAt:
-                typeof data.downloadExpiresAt === 'string' ? data.downloadExpiresAt : null,
-              emailSent: Boolean(data.emailSent),
-            });
-            if (data.archiveStatus === 'building') {
-              setArchiveBuilding(true);
-            }
-            toast.success('Payment successful!');
-          } else if (data.refunded) {
-            toast.error('This payment has been refunded and download access was revoked.');
-          }
-        })
-        .catch(() => toast.error('Could not verify payment'))
-        .finally(() => setVerifying(false));
+  const verifyCheckoutSession = useCallback(async (targetSessionId: string) => {
+    setVerifying(true);
+    setVerificationError(null);
+    try {
+      const res = await fetch(
+        `/api/payments/verify-session?session_id=${encodeURIComponent(targetSessionId)}`
+      );
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        const message =
+          typeof data?.error === 'string'
+            ? data.error
+            : 'We could not verify this payment session.';
+        setVerificationError(message);
+        toast.error(message);
+        return;
+      }
+
+      if (data.verified && data.paid) {
+        setPaymentCompleted(true);
+        setSuccessData({
+          claimId: typeof data.claimId === 'string' && data.claimId ? data.claimId : null,
+          eventName: data.eventName || eventName,
+          matchCount: data.matchCount || matchCount,
+          email: data.email || '',
+          archiveStatus: typeof data.archiveStatus === 'string' ? data.archiveStatus : null,
+          downloadExpiresAt:
+            typeof data.downloadExpiresAt === 'string' ? data.downloadExpiresAt : null,
+          emailSent: Boolean(data.emailSent),
+        });
+        if (data.archiveStatus === 'building') {
+          setArchiveBuilding(true);
+        }
+        toast.success('Payment successful!');
+      } else if (data.refunded) {
+        const msg = 'This payment has been refunded and download access was revoked.';
+        setVerificationError(msg);
+        toast.error(msg);
+      } else {
+        setVerificationError('Payment has not been completed for this checkout session.');
+      }
+    } catch {
+      const msg = 'Could not verify payment. Please try again.';
+      setVerificationError(msg);
+      toast.error(msg);
+    } finally {
+      setVerifying(false);
     }
-  }, [successParam, sessionId, paymentCompleted, verifying, eventName, matchCount]);
+  }, [eventName, matchCount]);
+
+  useEffect(() => {
+    if (successParam !== '1' || !sessionId || paymentCompleted) return;
+    if (verifiedSessionRef.current === sessionId) return;
+    verifiedSessionRef.current = sessionId;
+    void verifyCheckoutSession(sessionId);
+  }, [successParam, sessionId, paymentCompleted, verifyCheckoutSession]);
 
   useEffect(() => {
     if (!paymentCompleted || !archiveBuilding || !successData?.claimId || !sessionId) return;
@@ -197,12 +228,43 @@ function PaymentPageInner() {
 
   if (verifying) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
+      <div className="min-h-screen bg-background">
         <GuestHeader right={<ThemeToggle />} />
         <div className="container mx-auto px-4 py-16">
           <div className="max-w-2xl mx-auto text-center">
-            <div className="w-16 h-16 mx-auto mb-6 rounded-full border-4 border-purple-200 border-t-purple-600 animate-spin" />
-            <p className="text-gray-600 dark:text-gray-300">Verifying your payment...</p>
+            <div className="w-16 h-16 mx-auto mb-6 rounded-full border-4 border-primary/20 border-t-primary animate-spin" />
+            <p className="text-muted-foreground">Verifying your payment...</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (verificationError && successParam === '1' && sessionId) {
+    return (
+      <div className="min-h-screen bg-background">
+        <GuestHeader right={<ThemeToggle />} />
+        <div className="container mx-auto px-4 py-16">
+          <div className="max-w-xl mx-auto">
+            <Card variant="elevated" className="text-center">
+              <CardHeader>
+                <AlertCircle className="w-12 h-12 mx-auto mb-2 text-destructive" />
+                <CardTitle>Could Not Verify Payment</CardTitle>
+                <CardDescription>{verificationError}</CardDescription>
+              </CardHeader>
+              <CardContent className="flex items-center justify-center gap-3">
+                <Button
+                  variant="outline"
+                  onClick={() => void verifyCheckoutSession(sessionId)}
+                >
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                  Retry
+                </Button>
+                <Link href="/find-photos">
+                  <Button variant="ghost">Back to Find Photos</Button>
+                </Link>
+              </CardContent>
+            </Card>
           </div>
         </div>
       </div>
@@ -218,27 +280,27 @@ function PaymentPageInner() {
         : null;
 
     return (
-      <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
+      <div className="min-h-screen bg-background">
         <GuestHeader right={<ThemeToggle />} />
         <div className="container mx-auto px-4 py-16">
           <div className="max-w-2xl mx-auto text-center">
-            <div className="w-20 h-20 mx-auto mb-8 rounded-full bg-gradient-to-r from-green-400 to-green-600 flex items-center justify-center">
-              <CheckCircle className="w-12 h-12 text-white" />
+            <div className="w-16 h-16 mx-auto mb-6 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+              <CheckCircle className="w-9 h-9" />
             </div>
 
-            <Card className="glass-effect border-0 mb-8">
+            <Card variant="elevated" className="mb-8">
               <CardHeader>
-                <CardTitle className="text-3xl font-bold mb-4">Payment Successful!</CardTitle>
-                <CardDescription className="text-lg">
+                <CardTitle className="text-3xl font-bold mb-3">Payment Successful!</CardTitle>
+                <CardDescription className="text-base">
                   Your purchase for {successData?.eventName || decodeURIComponent(eventName)} is confirmed
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
-                <div className="bg-gradient-to-r from-purple-100 to-cyan-100 dark:from-purple-900/20 dark:to-cyan-900/20 rounded-lg p-6 space-y-4">
-                  <p className="text-sm text-gray-700 dark:text-gray-200">
+                <div className="bg-muted/50 border border-border/60 rounded-lg p-6 space-y-4">
+                  <p className="text-sm text-foreground">
                     {downloadUrl ? (
                       <>
-                        Your archive with {displayMatchCount} matched file
+                        Your archive with <span className="tabular-nums font-medium">{displayMatchCount}</span> matched file
                         {displayMatchCount === 1 ? '' : 's'} is ready to download immediately.
                       </>
                     ) : (
@@ -253,8 +315,8 @@ function PaymentPageInner() {
                     <a href={downloadUrl} className="inline-block">
                       <Button
                         size="lg"
+                        variant="brand"
                         disabled={archiveBuilding}
-                        className="bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white"
                       >
                         {archiveBuilding ? (
                           <>
@@ -271,7 +333,7 @@ function PaymentPageInner() {
                     </a>
                   )}
                   {displayEmail && (
-                    <p className="text-xs text-gray-600 dark:text-gray-300 flex items-center justify-center gap-1.5">
+                    <p className="text-xs text-muted-foreground flex items-center justify-center gap-1.5">
                       <Mail className="w-3.5 h-3.5" />
                       {successData?.emailSent
                         ? `A backup download link was emailed to ${displayEmail}.`
@@ -281,15 +343,15 @@ function PaymentPageInner() {
                 </div>
 
                 <div className="grid grid-cols-2 gap-4 text-center">
-                  <div className="bg-white dark:bg-gray-800 rounded-lg p-4">
-                    <Package className="w-8 h-8 mx-auto mb-2 text-purple-500" />
-                    <div className="text-2xl font-bold">{displayMatchCount}</div>
-                    <div className="text-sm text-gray-500">Files Included</div>
+                  <div className="bg-muted/40 border border-border/60 rounded-lg p-4">
+                    <Package className="w-7 h-7 mx-auto mb-2 text-primary" />
+                    <div className="text-2xl font-bold tabular-nums">{displayMatchCount}</div>
+                    <div className="text-sm text-muted-foreground">Files Included</div>
                   </div>
-                  <div className="bg-white dark:bg-gray-800 rounded-lg p-4">
-                    <Download className="w-8 h-8 mx-auto mb-2 text-cyan-500" />
+                  <div className="bg-muted/40 border border-border/60 rounded-lg p-4">
+                    <Download className="w-7 h-7 mx-auto mb-2 text-primary" />
                     <div className="text-2xl font-bold">ZIP</div>
-                    <div className="text-sm text-gray-500">Download Format</div>
+                    <div className="text-sm text-muted-foreground">Download Format</div>
                   </div>
                 </div>
               </CardContent>
@@ -314,10 +376,10 @@ function PaymentPageInner() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
+    <div className="min-h-screen bg-background">
       <GuestHeader right={<ThemeToggle />} />
 
-      <div className="container mx-auto px-4 py-8">
+      <div className="container mx-auto px-4 py-10">
         <div className="max-w-4xl mx-auto">
           <Link href="/find-photos">
             <Button variant="outline" className="mb-6">
@@ -327,7 +389,7 @@ function PaymentPageInner() {
           </Link>
 
           <div className="grid lg:grid-cols-2 gap-8">
-            <Card>
+            <Card variant="elevated">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <Package className="w-5 h-5" />
@@ -338,9 +400,9 @@ function PaymentPageInner() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
-                <div className="bg-gradient-to-r from-purple-100 to-cyan-100 dark:from-purple-900/20 dark:to-cyan-900/20 rounded-lg p-4">
-                  <h3 className="font-semibold mb-2">{decodeURIComponent(eventName)}</h3>
-                  <p className="text-sm text-gray-600 dark:text-gray-300">
+                <div className="bg-muted/50 border border-border/60 rounded-lg p-4">
+                  <h3 className="font-semibold mb-1">{decodeURIComponent(eventName)}</h3>
+                  <p className="text-sm text-muted-foreground tabular-nums">
                     {matchCount} matched {matchCount === 1 ? 'file' : 'files'} containing your face
                   </p>
                 </div>
@@ -369,13 +431,13 @@ function PaymentPageInner() {
                   </ul>
                 </div>
 
-                <div className="space-y-3">
+                <div className="space-y-3 tabular-nums">
                   <Separator />
                   <div className="flex justify-between">
                     <span>Photo Collection</span>
                     <span>{formatCents(COLLECTION_PRICE_CENTS)}</span>
                   </div>
-                  <div className="flex justify-between text-sm text-gray-500">
+                  <div className="flex justify-between text-sm text-muted-foreground">
                     <span>Processing Fee</span>
                     <span>{formatCents(PROCESSING_FEE_CENTS)}</span>
                   </div>
@@ -386,13 +448,13 @@ function PaymentPageInner() {
                   </div>
                 </div>
 
-                <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-4 flex items-start gap-3">
-                  <Shield className="w-5 h-5 text-blue-500 flex-shrink-0 mt-0.5" />
+                <div className="bg-muted/40 border border-border/60 rounded-lg p-4 flex items-start gap-3">
+                  <Shield className="w-5 h-5 text-primary flex-shrink-0 mt-0.5" />
                   <div className="text-sm">
-                    <p className="font-medium text-blue-900 dark:text-blue-100 mb-1">
+                    <p className="font-medium text-foreground mb-1">
                       Secure & Private
                     </p>
-                    <p className="text-blue-700 dark:text-blue-300">
+                    <p className="text-muted-foreground">
                       Payments are processed securely by Stripe.
                     </p>
                   </div>
@@ -400,7 +462,7 @@ function PaymentPageInner() {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card variant="elevated">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <CreditCard className="w-5 h-5" />
@@ -429,9 +491,10 @@ function PaymentPageInner() {
                 </div>
 
                 <Button
+                  variant="brand"
                   onClick={() => void handlePayment()}
                   disabled={isProcessing || !email}
-                  className="w-full bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white"
+                  className="w-full tabular-nums"
                   size="lg"
                 >
                   {isProcessing ? (

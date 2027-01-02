@@ -176,25 +176,25 @@ export default function UploadEventPhotosPage() {
       : [];
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
+    <div className="min-h-screen bg-background">
       <GuestHeader right={<ThemeToggle />} />
 
-      <div className="container mx-auto px-4 py-8">
+      <div className="container mx-auto px-4 py-10">
         <div className="max-w-4xl mx-auto">
-          <div className="text-center mb-12">
+          <div className="text-center mb-10">
             <Badge variant="secondary" className="mb-4">
-              <Camera className="w-4 h-4 mr-2" />
+              <Camera className="w-4 h-4 mr-2 text-primary" />
               Event Participant Upload
             </Badge>
-            <h1 className="text-3xl md:text-4xl font-bold mb-4">
+            <h1 className="text-3xl md:text-4xl font-bold mb-3">
               Upload Your Event Photos
             </h1>
-            <p className="text-xl text-gray-600 dark:text-gray-300 max-w-2xl mx-auto">
+            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
               Share your photos from events you&apos;ve participated in. Help others find their memories!
             </p>
           </div>
 
-          <Card className="mb-8">
+          <Card variant="elevated" className="mb-8">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Calendar className="w-5 h-5" />
@@ -330,7 +330,7 @@ export default function UploadEventPhotosPage() {
             </CardContent>
           </Card>
 
-          <Card className="mb-8">
+          <Card variant="elevated" className="mb-8">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Upload className="w-5 h-5" />
@@ -361,6 +361,7 @@ export default function UploadEventPhotosPage() {
           <div className="flex justify-center">
             <Button
               size="lg"
+              variant="brand"
               onClick={handleSubmit}
               disabled={
                 isSubmitting ||
@@ -372,7 +373,6 @@ export default function UploadEventPhotosPage() {
                 (eventFound?.uploadPasscodeRequired && !passcode.trim()) ||
                 !hasPendingOrFailed
               }
-              className="bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white"
             >
               {isSubmitting ? (
                 <>

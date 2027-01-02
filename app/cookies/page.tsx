@@ -3,8 +3,7 @@
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { 
-  Camera, 
+import {
   ArrowLeft,
   Cookie,
   Settings,
@@ -13,26 +12,14 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { GuestHeader } from '@/components/guest-header';
 
 export default function CookiesPage() {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
-      {/* Header */}
-      <header className="container mx-auto px-4 py-6">
-        <div className="flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500 to-cyan-500 flex items-center justify-center">
-              <Camera className="w-5 h-5 text-white" />
-            </div>
-            <span className="text-xl font-bold bg-gradient-to-r from-purple-600 to-cyan-600 bg-clip-text text-transparent">
-              Capme.ai
-            </span>
-          </Link>
-          <ThemeToggle />
-        </div>
-      </header>
+    <div className="min-h-screen bg-background">
+      <GuestHeader right={<ThemeToggle />} />
 
-      <div className="container mx-auto px-4 py-8">
+      <div className="container mx-auto px-4 py-10">
         <div className="max-w-4xl mx-auto">
           {/* Back Button */}
           <Link href="/">
@@ -44,11 +31,11 @@ export default function CookiesPage() {
 
           {/* Header */}
           <div className="text-center mb-12">
-            <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gradient-to-r from-purple-500 to-cyan-500 flex items-center justify-center">
-              <Cookie className="w-8 h-8 text-white" />
+            <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+              <Cookie className="w-7 h-7" />
             </div>
-            <h1 className="text-3xl md:text-4xl font-bold mb-4">Cookie Policy</h1>
-            <p className="text-xl text-gray-600 dark:text-gray-300">
+            <h1 className="text-3xl md:text-4xl font-bold mb-3">Cookie Policy</h1>
+            <p className="text-lg text-muted-foreground">
               Last updated: January 1, 2025
             </p>
           </div>

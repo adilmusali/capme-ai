@@ -163,23 +163,23 @@ function ClaimDownloadPageInner() {
   }, [state.kind, checkStatus]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
+    <div className="min-h-screen bg-background">
       <GuestHeader right={<ThemeToggle />} />
       <div className="container mx-auto px-4 py-16">
         <div className="max-w-xl mx-auto">
           {state.kind === 'loading' && (
-            <Card className="text-center py-12">
+            <Card variant="elevated" className="text-center py-12">
               <CardContent className="space-y-4">
-                <Loader2 className="w-10 h-10 mx-auto animate-spin text-purple-600" />
+                <Loader2 className="w-10 h-10 mx-auto animate-spin text-primary" />
                 <p className="text-sm text-muted-foreground">Verifying your download link…</p>
               </CardContent>
             </Card>
           )}
 
           {state.kind === 'building' && (
-            <Card className="text-center">
+            <Card variant="elevated" className="text-center">
               <CardHeader>
-                <Loader2 className="w-12 h-12 mx-auto mb-2 animate-spin text-purple-600" />
+                <Loader2 className="w-12 h-12 mx-auto mb-2 animate-spin text-primary" />
                 <CardTitle>Preparing Your High-Resolution ZIP</CardTitle>
                 <CardDescription>
                   Packaging {state.fileCount} {state.fileCount === 1 ? 'file' : 'files'} from{' '}
@@ -196,10 +196,10 @@ function ClaimDownloadPageInner() {
           )}
 
           {state.kind === 'ready' && (
-            <Card className="text-center">
+            <Card variant="elevated" className="text-center">
               <CardHeader>
-                <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gradient-to-r from-green-400 to-green-600 flex items-center justify-center">
-                  <CheckCircle className="w-9 h-9 text-white" />
+                <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                  <CheckCircle className="w-9 h-9" />
                 </div>
                 <CardTitle className="text-2xl">Your Photos Are Ready</CardTitle>
                 <CardDescription>
@@ -208,16 +208,16 @@ function ClaimDownloadPageInner() {
               </CardHeader>
               <CardContent className="space-y-6">
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="rounded-lg bg-muted/60 p-4">
-                    <Package className="w-6 h-6 mx-auto mb-1 text-purple-600" />
-                    <div className="text-xl font-bold">{state.fileCount}</div>
+                  <div className="rounded-lg bg-muted/40 border border-border/60 p-4">
+                    <Package className="w-6 h-6 mx-auto mb-1 text-primary" />
+                    <div className="text-xl font-bold tabular-nums">{state.fileCount}</div>
                     <div className="text-xs text-muted-foreground">
                       {state.fileCount === 1 ? 'File Included' : 'Files Included'}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-muted/60 p-4">
-                    <Download className="w-6 h-6 mx-auto mb-1 text-cyan-600" />
-                    <div className="text-xl font-bold">
+                  <div className="rounded-lg bg-muted/40 border border-border/60 p-4">
+                    <Download className="w-6 h-6 mx-auto mb-1 text-primary" />
+                    <div className="text-xl font-bold tabular-nums">
                       {formatSize(state.archiveSizeBytes) ?? 'ZIP'}
                     </div>
                     <div className="text-xs text-muted-foreground">Archive Size</div>
@@ -225,10 +225,7 @@ function ClaimDownloadPageInner() {
                 </div>
 
                 <a href={state.directDownloadHref} className="inline-block w-full">
-                  <Button
-                    size="lg"
-                    className="w-full bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white"
-                  >
+                  <Button size="lg" variant="brand" className="w-full">
                     <Download className="w-5 h-5 mr-2" />
                     Download Full-Resolution ZIP
                   </Button>

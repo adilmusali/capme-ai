@@ -6,10 +6,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Camera, LogIn } from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { GuestHeader } from '@/components/guest-header';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/contexts/auth-context';
 import type { AppRole } from '@/lib/types';
@@ -105,39 +106,27 @@ export default function LoginPage() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 flex items-center justify-center">
+      <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
-          <LogIn className="w-8 h-8 animate-pulse text-purple-500" />
-          <p className="text-sm text-gray-500">Loading...</p>
+          <LogIn className="w-8 h-8 animate-pulse text-primary" />
+          <p className="text-sm text-muted-foreground">Loading...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
-      <header className="container mx-auto px-4 py-6">
-        <div className="flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500 to-cyan-500 flex items-center justify-center">
-              <Camera className="w-5 h-5 text-white" />
-            </div>
-            <span className="text-xl font-bold bg-gradient-to-r from-purple-600 to-cyan-600 bg-clip-text text-transparent">
-              Capme.ai
-            </span>
-          </Link>
-          <ThemeToggle />
-        </div>
-      </header>
+    <div className="min-h-screen bg-background">
+      <GuestHeader right={<ThemeToggle />} />
 
       <div className="container mx-auto px-4 py-16">
         <div className="max-w-md mx-auto">
           <h1 className="text-3xl font-bold mb-1">Sign in</h1>
-          <p className="text-gray-600 dark:text-gray-300 mb-8">
+          <p className="text-muted-foreground mb-8">
             Access your dashboard. Admin and organizer accounts use this page.
           </p>
 
-          <Card>
+          <Card variant="elevated">
             <CardContent className="pt-6">
               <form onSubmit={handleLogin} className="space-y-4">
                 <div>
@@ -167,8 +156,9 @@ export default function LoginPage() {
                 </div>
                 <Button
                   type="submit"
+                  variant="brand"
                   disabled={isLoading}
-                  className="w-full bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white"
+                  className="w-full"
                   size="lg"
                 >
                   {isLoading ? 'Signing in...' : 'Sign in'}

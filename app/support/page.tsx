@@ -30,10 +30,10 @@ const FAQS = [
 
 export default function SupportPage() {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
+    <div className="min-h-screen bg-background">
       <GuestHeader right={<ThemeToggle />} />
 
-      <div className="container mx-auto px-4 py-8">
+      <div className="container mx-auto px-4 py-10">
         <div className="max-w-3xl mx-auto space-y-8">
           <Link href="/">
             <Button variant="outline">
@@ -43,11 +43,11 @@ export default function SupportPage() {
           </Link>
 
           <div className="text-center space-y-3">
-            <div className="w-16 h-16 mx-auto rounded-full bg-gradient-to-r from-purple-500 to-cyan-500 flex items-center justify-center">
-              <HelpCircle className="w-8 h-8 text-white" />
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+              <HelpCircle className="w-7 h-7" />
             </div>
             <h1 className="text-3xl md:text-4xl font-bold">Support &amp; FAQ</h1>
-            <p className="text-lg text-gray-600 dark:text-gray-300">
+            <p className="text-lg text-muted-foreground">
               Answers to common questions for event guests and organizers
             </p>
           </div>
@@ -74,7 +74,7 @@ export default function SupportPage() {
                 </p>
               </div>
               <Link href="/contact">
-                <Button>
+                <Button variant="brand">
                   <Mail className="w-4 h-4 mr-2" />
                   Contact Support
                 </Button>

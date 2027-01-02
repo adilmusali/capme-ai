@@ -394,31 +394,23 @@ function FindPhotosPageInner() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
+    <div className="min-h-screen bg-background">
       <GuestHeader right={<ThemeToggle />} />
 
-      <div className="container mx-auto px-4 py-8 relative">
-        <div
-          className="absolute left-1/2 top-1/3 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-blue-500/50 dark:bg-blue-600/45 rounded-full blur-[120px] pointer-events-none z-0"
-          aria-hidden
-        />
-        <div
-          className="absolute left-1/2 top-1/3 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-purple-500/40 dark:bg-purple-600/40 rounded-full blur-[100px] pointer-events-none z-0"
-          aria-hidden
-        />
-        <div className="max-w-4xl mx-auto relative z-10">
-          <div className="text-center mb-12">
+      <div className="container mx-auto px-4 py-10">
+        <div className="max-w-4xl mx-auto">
+          <div className="text-center mb-10">
             <Badge variant="secondary" className="mb-4">
-              <Sparkles className="w-4 h-4 mr-2" />
+              <Sparkles className="w-4 h-4 mr-2 text-primary" />
               AI-Powered
             </Badge>
-            <h1 className="text-3xl md:text-4xl font-bold mb-4">Find Your Photos</h1>
-            <p className="text-xl text-gray-600 dark:text-gray-300 max-w-2xl mx-auto">
+            <h1 className="text-3xl md:text-4xl font-bold mb-3">Find Your Photos</h1>
+            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
               Upload a selfie and select an event to find all photos containing your face
             </p>
           </div>
 
-          <Card className="mb-8 bg-white/60 dark:bg-zinc-900/60 backdrop-blur-xl border-white/10 border-width-2">
+          <Card variant="elevated" className="mb-8">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Search className="w-5 h-5" />
@@ -544,9 +536,10 @@ function FindPhotosPageInner() {
               </div>
 
               <Button
+                variant="brand"
                 onClick={() => void handleSearch()}
                 disabled={isSearching || !selectedEvent || !selectedFile}
-                className="w-full bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white"
+                className="w-full"
                 size="lg"
               >
                 {isSearching ? (
@@ -573,12 +566,12 @@ function FindPhotosPageInner() {
           </Card>
 
           {matches.length > 0 && (
-            <Card className="relative z-10 bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+            <Card variant="elevated">
               <CardHeader>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
-                    <CardTitle className="flex items-center gap-2">
-                      <CheckCircle className="w-5 h-5 text-green-500" />
+                    <CardTitle className="flex items-center gap-2 tabular-nums">
+                      <CheckCircle className="w-5 h-5 text-emerald-500" />
                       Found {matches.length} Matches
                     </CardTitle>
                     <CardDescription>
@@ -586,10 +579,7 @@ function FindPhotosPageInner() {
                     </CardDescription>
                   </div>
                   {searchCompleted && (
-                    <Button
-                      onClick={handlePurchase}
-                      className="bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white"
-                    >
+                    <Button variant="brand" onClick={handlePurchase} className="tabular-nums">
                       <Download className="w-4 h-4 mr-2" />
                       Download All ({formatCents(COLLECTION_PRICE_CENTS)})
                       <ArrowRight className="w-4 h-4 ml-2" />
@@ -632,7 +622,7 @@ function FindPhotosPageInner() {
                             )}
                           </div>
                         )}
-                        <Badge variant="secondary" className="absolute top-2 right-2 text-xs">
+                        <Badge variant="secondary" className="absolute top-2 right-2 text-xs tabular-nums">
                           {(match.confidence * 100).toFixed(0)}%
                         </Badge>
                         {match.isVideo ? (

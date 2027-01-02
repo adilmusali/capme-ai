@@ -31,6 +31,8 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { GuestHeader } from '@/components/guest-header';
+import { BrandMark } from '@/components/brand-mark';
 
 export default function Home() {
   const [hoveredFeature, setHoveredFeature] = useState<number | null>(null);
@@ -90,77 +92,69 @@ export default function Home() {
   ];
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
+    <div className="min-h-screen bg-background">
       {/* Header */}
-      <header className="container mx-auto px-4 py-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500 to-cyan-500 flex items-center justify-center">
-              <Camera className="w-5 h-5 text-white" />
-            </div>
-            <span className="text-xl font-bold bg-gradient-to-r from-purple-600 to-cyan-600 bg-clip-text text-transparent">
-              Capme.ai
-            </span>
-          </div>
-          <div className="flex items-center gap-4">
+      <GuestHeader
+        right={
+          <>
             <ThemeToggle />
             <Link href="/login">
               <Button variant="outline" size="sm">
                 Log in
               </Button>
             </Link>
-          </div>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       {/* Hero Section */}
-      <section className="container mx-auto px-4 py-16 text-center">
+      <section className="container mx-auto px-4 py-16 md:py-20 text-center">
         <div className="max-w-4xl mx-auto">
           <Badge
             variant="secondary"
-            className="mb-6 inline-flex items-center gap-2 rounded-full border border-purple-200 bg-gradient-to-r from-purple-50 to-cyan-50 px-4 py-1.5 text-sm font-semibold text-purple-700 shadow-sm dark:border-purple-500/30 dark:from-purple-950/40 dark:to-cyan-950/40 dark:text-purple-200"
+            className="mb-6 inline-flex items-center gap-2 rounded-full border border-border bg-muted/60 px-4 py-1.5 text-sm font-medium text-foreground"
           >
-            <Sparkles className="h-4 w-4 text-purple-500 dark:text-cyan-400" />
+            <Sparkles className="h-4 w-4 text-primary" />
             AI-Powered
           </Badge>
 
-          <h1 className="text-4xl md:text-6xl font-bold mb-6 bg-gradient-to-r from-purple-600 via-blue-600 to-cyan-600 bg-clip-text text-transparent leading-tight">
+          <h1 className="text-4xl md:text-6xl font-bold mb-6 text-foreground leading-tight">
             Find Your Photos with
             <br />
-            Smart AI
+            <span className="text-primary">Smart AI</span>
           </h1>
           
-          <p className="text-xl text-gray-600 dark:text-gray-300 mb-8 max-w-2xl mx-auto">
+          <p className="text-lg md:text-xl text-muted-foreground mb-8 max-w-2xl mx-auto">
             Upload photos at events, then use our AI to instantly find and download all photos containing your face. No more scrolling through hundreds of photos!
           </p>
 
           {/* 3-step How it works strip */}
           <div className="mb-12 flex flex-wrap items-center justify-center gap-4 sm:gap-6">
-            <div className="flex items-center gap-2 rounded-xl border border-purple-100 bg-white/80 px-4 py-3 shadow-sm dark:border-purple-500/20 dark:bg-gray-800/80">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-100 dark:bg-blue-500/20">
-                <Upload className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+            <div className="flex items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-3 shadow-xs">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <Upload className="h-4 w-4" />
               </div>
-              <span className="font-semibold text-gray-800 dark:text-gray-100">Upload</span>
+              <span className="font-semibold text-foreground">Upload</span>
             </div>
-            <ArrowRight className="h-5 w-5 shrink-0 text-purple-400 dark:text-cyan-400" aria-hidden />
-            <div className="flex items-center gap-2 rounded-xl border border-purple-100 bg-white/80 px-4 py-3 shadow-sm dark:border-purple-500/20 dark:bg-gray-800/80">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-purple-100 dark:bg-purple-500/20">
-                <Sparkles className="h-5 w-5 text-purple-600 dark:text-purple-300" />
+            <ArrowRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+            <div className="flex items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-3 shadow-xs">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <Sparkles className="h-4 w-4" />
               </div>
-              <span className="font-semibold text-gray-800 dark:text-gray-100">Match</span>
+              <span className="font-semibold text-foreground">Match</span>
             </div>
-            <ArrowRight className="h-5 w-5 shrink-0 text-purple-400 dark:text-cyan-400" aria-hidden />
-            <div className="flex items-center gap-2 rounded-xl border border-purple-100 bg-white/80 px-4 py-3 shadow-sm dark:border-purple-500/20 dark:bg-gray-800/80">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-green-100 dark:bg-green-500/20">
-                <Download className="h-5 w-5 text-green-600 dark:text-green-400" />
+            <ArrowRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+            <div className="flex items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-3 shadow-xs">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <Download className="h-4 w-4" />
               </div>
-              <span className="font-semibold text-gray-800 dark:text-gray-100">Download</span>
+              <span className="font-semibold text-foreground">Download</span>
             </div>
           </div>
           
-          <div className="flex flex-col sm:flex-row gap-4 justify-center mb-12">
+          <div className="flex flex-col sm:flex-row gap-4 justify-center mb-6">
             <Link href="/find-photos">
-              <Button size="lg" className="bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white shadow-lg shadow-purple-500/40 hover:shadow-xl hover:shadow-purple-500/50 transition-shadow duration-300">
+              <Button size="lg" variant="brand">
                 <Search className="w-5 h-5 mr-2" />
                 Find My Photos
                 <ArrowRight className="w-5 h-5 ml-2" />
@@ -172,17 +166,17 @@ export default function Home() {
             </Button>
           </div>
 
-          {/* New Action Buttons */}
-          <div className="flex flex-col sm:flex-row gap-4 justify-center mb-12">
-            <Link href="/upload-event-photos" className="group inline-block">
-              <Button size="lg" variant="outline" className="border-purple-300 text-purple-600 group-hover:bg-purple-100 group-hover:text-purple-700 group-hover:border-purple-500 hover:bg-purple-100 hover:text-purple-700 hover:border-purple-500 hover:shadow-lg hover:scale-[1.02] transition-all duration-200 [&_svg]:text-current dark:border-purple-500 dark:text-purple-400 dark:hover:bg-purple-500/20 dark:hover:text-purple-300 dark:hover:border-purple-400">
-                <Upload className="w-5 h-5 mr-2" />
+          {/* Secondary Action Buttons */}
+          <div className="flex flex-col sm:flex-row gap-3 justify-center mb-12">
+            <Link href="/upload-event-photos" className="inline-block">
+              <Button size="lg" variant="outline">
+                <Upload className="w-5 h-5 mr-2 text-primary" />
                 Upload Event Photos
               </Button>
             </Link>
-            <Link href="/opportunities" className="group inline-block">
-              <Button size="lg" variant="outline" className="border-cyan-300 text-cyan-600 group-hover:bg-cyan-100 group-hover:text-cyan-700 group-hover:border-cyan-500 hover:bg-cyan-100 hover:text-cyan-700 hover:border-cyan-500 hover:shadow-lg hover:scale-[1.02] transition-all duration-200 [&_svg]:text-current dark:border-cyan-500 dark:text-cyan-400 dark:hover:bg-cyan-500/20 dark:hover:text-cyan-300 dark:hover:border-cyan-400">
-                <Briefcase className="w-5 h-5 mr-2" />
+            <Link href="/opportunities" className="inline-block">
+              <Button size="lg" variant="outline">
+                <Briefcase className="w-5 h-5 mr-2 text-muted-foreground" />
                 Event Opportunities
               </Button>
             </Link>
@@ -194,13 +188,13 @@ export default function Home() {
             className={`grid grid-cols-2 md:grid-cols-4 gap-6 max-w-3xl mx-auto ${statsInView ? 'scroll-fade-in-visible' : ''}`}
           >
             {stats.map((stat, index) => (
-              <Card key={index} className="scroll-fade-in glass-effect border-0">
-                <CardContent className="p-4 text-center">
-                  <stat.icon className="w-8 h-8 mx-auto mb-2 text-purple-500" />
-                  <div className="text-2xl font-bold text-gray-900 dark:text-white">
+              <Card key={index} variant="elevated" className="scroll-fade-in">
+                <CardContent className="p-5 text-center">
+                  <stat.icon className="w-7 h-7 mx-auto mb-2 text-primary" />
+                  <div className="text-2xl font-bold text-foreground tabular-nums">
                     {stat.value}
                   </div>
-                  <div className="text-sm text-gray-600 dark:text-gray-300">
+                  <div className="text-sm text-muted-foreground">
                     {stat.label}
                   </div>
                 </CardContent>
@@ -211,13 +205,13 @@ export default function Home() {
       </section>
 
       {/* Features Section */}
-      <section className="bg-purple-50/70 py-16 dark:bg-purple-950/30">
+      <section className="bg-muted/40 border-y border-border/60 py-16">
         <div className="container mx-auto px-4">
         <div className="text-center mb-12">
           <h2 className="text-3xl md:text-4xl font-bold mb-4">
             How It Works
           </h2>
-          <p className="text-xl text-gray-600 dark:text-gray-300 max-w-2xl mx-auto">
+          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
             Our AI-powered platform makes finding your event photos effortless
           </p>
         </div>
@@ -229,14 +223,17 @@ export default function Home() {
           {features.map((feature, index) => (
             <Card 
               key={index}
-              className={`scroll-fade-in card-hover cursor-pointer transition-all duration-300 glass-effect ${
-                hoveredFeature === index ? 'scale-105 shadow-xl' : ''
+              variant="elevated"
+              className={`scroll-fade-in card-hover cursor-pointer transition-all duration-300 ${
+                hoveredFeature === index ? 'border-primary/40 shadow-lg' : ''
               }`}
               onMouseEnter={() => setHoveredFeature(index)}
               onMouseLeave={() => setHoveredFeature(null)}
             >
               <CardHeader className="text-center">
-                <feature.icon className={`w-12 h-12 mx-auto mb-4 ${feature.color}`} />
+                <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mx-auto mb-4">
+                  <feature.icon className="w-6 h-6" />
+                </div>
                 <CardTitle className="text-xl">{feature.title}</CardTitle>
               </CardHeader>
               <CardContent>
@@ -250,19 +247,21 @@ export default function Home() {
         </div>
       </section>
 
-      {/* New Opportunities Section */}
+      {/* Opportunities Section */}
       <section className="container mx-auto px-4 py-16">
         <div className="max-w-4xl mx-auto">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            <Card className="bg-gradient-to-br from-purple-500 to-purple-600 text-white border-0">
+            <Card variant="elevated" className="hover:border-primary/40 transition-colors">
               <CardContent className="p-8">
-                <Upload className="w-12 h-12 mb-4" />
-                <h3 className="text-2xl font-bold mb-4">Share Your Event Photos</h3>
-                <p className="mb-6 opacity-90">
+                <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-5">
+                  <Upload className="w-6 h-6" />
+                </div>
+                <h3 className="text-2xl font-bold mb-3">Share Your Event Photos</h3>
+                <p className="text-muted-foreground mb-6">
                   Participated in an event? Upload your photos to help others find their memories using our AI technology.
                 </p>
                 <Link href="/upload-event-photos">
-                  <Button variant="secondary" className="text-purple-600">
+                  <Button variant="brand">
                     Upload Photos
                     <ArrowRight className="w-4 h-4 ml-2" />
                   </Button>
@@ -270,15 +269,17 @@ export default function Home() {
               </CardContent>
             </Card>
 
-            <Card className="bg-gradient-to-br from-cyan-500 to-cyan-600 text-white border-0">
+            <Card variant="elevated" className="hover:border-primary/40 transition-colors">
               <CardContent className="p-8">
-                <Briefcase className="w-12 h-12 mb-4" />
-                <h3 className="text-2xl font-bold mb-4">Earn with Your Skills</h3>
-                <p className="mb-6 opacity-90">
+                <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-5">
+                  <Briefcase className="w-6 h-6" />
+                </div>
+                <h3 className="text-2xl font-bold mb-3">Earn with Your Skills</h3>
+                <p className="text-muted-foreground mb-6">
                   Professional photographer or event host? Join our network and earn money by offering your services.
                 </p>
                 <Link href="/opportunities">
-                  <Button variant="secondary" className="text-cyan-600">
+                  <Button variant="outline">
                     View Opportunities
                     <ArrowRight className="w-4 h-4 ml-2" />
                   </Button>
@@ -290,25 +291,25 @@ export default function Home() {
       </section>
 
       {/* CTA Section */}
-      <section className="bg-cyan-50/60 py-16 dark:bg-cyan-950/30">
+      <section className="bg-muted/40 border-t border-border/60 py-16">
         <div className="container mx-auto px-4">
-        <Card className="max-w-4xl mx-auto bg-gradient-to-r from-purple-600 to-cyan-600 border-0 text-white">
-          <CardContent className="p-12 text-center">
-            <h2 className="text-3xl md:text-4xl font-bold mb-4">
+        <Card className="max-w-4xl mx-auto bg-zinc-900 dark:bg-card border-border text-zinc-50">
+          <CardContent className="p-10 md:p-12 text-center">
+            <h2 className="text-3xl md:text-4xl font-bold mb-4 text-zinc-50">
               Ready to Find Your Photos?
             </h2>
-            <p className="text-xl mb-8 opacity-90">
+            <p className="text-lg md:text-xl mb-8 text-zinc-300">
               Join thousands of users who&apos;ve already discovered their event memories
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Link href="/find-photos">
-                <Button size="lg" variant="secondary" className="text-purple-600 bg-white/95 hover:bg-white hover:shadow-xl hover:scale-[1.02] transition-all duration-200 border-0">
+                <Button size="lg" variant="brand">
                   <Search className="w-5 h-5 mr-2" />
                   Start Searching
                 </Button>
               </Link>
               <Link href="/upload-event-photos">
-                <Button size="lg" variant="outline" className="border-2 border-white/90 bg-white/10 text-white hover:bg-white hover:text-purple-600 hover:border-white hover:shadow-xl hover:scale-[1.02] transition-all duration-200">
+                <Button size="lg" variant="outline" className="border-zinc-700 bg-transparent text-zinc-50 hover:bg-zinc-800 hover:text-zinc-50">
                   <Camera className="w-5 h-5 mr-2" />
                   Upload Photos
                 </Button>
@@ -320,30 +321,25 @@ export default function Home() {
       </section>
 
       {/* Footer */}
-      <footer className="container mx-auto px-4 py-12 border-t">
+      <footer className="container mx-auto px-4 py-12 border-t border-border">
         <div className="max-w-6xl mx-auto">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-8">
             {/* Brand */}
             <div className="md:col-span-1">
-              <div className="flex items-center gap-2 mb-4">
-<div className="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-500 to-cyan-500 flex items-center justify-center">
-                <Camera className="w-5 h-5 text-white" />
+              <div className="mb-4">
+                <BrandMark />
               </div>
-              <span className="text-xl font-bold bg-gradient-to-r from-purple-600 to-cyan-600 bg-clip-text text-transparent">
-                Capme.ai
-              </span>
-            </div>
-            <p className="text-sm text-gray-600 dark:text-gray-300 mb-4">
-              AI-powered photo discovery platform for events. Find your memories instantly.
-            </p>
+              <p className="text-sm text-muted-foreground mb-4">
+                AI-powered photo discovery platform for events. Find your memories instantly.
+              </p>
               {/* Social Media Icons */}
-              <div className="flex gap-3">
+              <div className="flex gap-2.5">
                 <a 
                   href="https://www.facebook.com/capmeai" 
                   target="_blank" 
                   rel="noopener noreferrer"
                   aria-label="Capme.ai on Facebook"
-                  className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white hover:bg-blue-700 transition-colors"
+                  className="w-8 h-8 rounded-full bg-muted text-muted-foreground flex items-center justify-center hover:bg-primary hover:text-primary-foreground transition-colors"
                 >
                   <Facebook className="w-4 h-4" />
                 </a>
@@ -352,7 +348,7 @@ export default function Home() {
                   target="_blank" 
                   rel="noopener noreferrer"
                   aria-label="Capme.ai on Instagram"
-                  className="w-8 h-8 rounded-full bg-pink-600 flex items-center justify-center text-white hover:bg-pink-700 transition-colors"
+                  className="w-8 h-8 rounded-full bg-muted text-muted-foreground flex items-center justify-center hover:bg-primary hover:text-primary-foreground transition-colors"
                 >
                   <Instagram className="w-4 h-4" />
                 </a>
@@ -361,7 +357,7 @@ export default function Home() {
                   target="_blank" 
                   rel="noopener noreferrer"
                   aria-label="Capme.ai on LinkedIn"
-                  className="w-8 h-8 rounded-full bg-blue-700 flex items-center justify-center text-white hover:bg-blue-800 transition-colors"
+                  className="w-8 h-8 rounded-full bg-muted text-muted-foreground flex items-center justify-center hover:bg-primary hover:text-primary-foreground transition-colors"
                 >
                   <Linkedin className="w-4 h-4" />
                 </a>
@@ -370,7 +366,7 @@ export default function Home() {
                   target="_blank" 
                   rel="noopener noreferrer"
                   aria-label="Capme.ai on X"
-                  className="w-8 h-8 rounded-full bg-black flex items-center justify-center text-white hover:bg-gray-800 transition-colors"
+                  className="w-8 h-8 rounded-full bg-muted text-muted-foreground flex items-center justify-center hover:bg-primary hover:text-primary-foreground transition-colors"
                 >
                   <Twitter className="w-4 h-4" />
                 </a>
@@ -477,7 +473,7 @@ export default function Home() {
           </div>
           <div className="flex flex-col sm:flex-row gap-2 pt-2">
             <Link href="/find-photos" className="flex-1" onClick={() => setDemoOpen(false)}>
-              <Button className="w-full bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white">
+              <Button variant="brand" className="w-full">
                 Try Photo Search
               </Button>
             </Link>
