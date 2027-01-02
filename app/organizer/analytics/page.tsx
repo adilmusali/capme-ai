@@ -448,20 +448,20 @@ export default function OrganizerAnalyticsPage() {
             {summaryStats.map((stat) => (
               <Card
                 key={stat.title}
-                className="relative overflow-hidden bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20"
+                className="relative overflow-hidden"
               >
                 <CardContent className="p-6">
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
+                      <p className="text-sm font-medium text-muted-foreground">
                         {stat.title}
                       </p>
-                      <p className="text-2xl font-bold">{stat.value}</p>
+                      <p className="text-2xl font-bold tabular-nums">{stat.value}</p>
                       {stat.change ? (
                         <p
-                          className={`text-sm ${
+                          className={`text-sm tabular-nums ${
                             stat.changeType === 'positive'
-                              ? 'text-green-600 dark:text-green-400'
+                              ? 'text-emerald-600 dark:text-emerald-400'
                               : 'text-red-600 dark:text-red-400'
                           }`}
                         >
@@ -477,7 +477,7 @@ export default function OrganizerAnalyticsPage() {
           </div>
 
           {/* Conversion Funnel */}
-          <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+          <Card>
             <CardHeader>
               <CardTitle>Conversion Funnel</CardTitle>
               <CardDescription>
@@ -492,14 +492,14 @@ export default function OrganizerAnalyticsPage() {
                     key={stage.label}
                     className="relative flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
                   >
-                    <div className="flex-1 rounded-lg border border-gray-200/80 dark:border-white/10 p-4 bg-background/60">
+                    <div className="flex-1 rounded-lg border border-border/70 p-4 bg-muted/30">
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-sm font-medium text-muted-foreground">
                           {stage.label}
                         </span>
                         <stage.icon className={`w-4 h-4 ${stage.iconClass}`} />
                       </div>
-                      <p className="text-2xl font-bold">{stage.value.toLocaleString()}</p>
+                      <p className="text-2xl font-bold tabular-nums">{stage.value.toLocaleString()}</p>
                       <Progress
                         value={stage.progress}
                         aria-label={`${stage.label} funnel progress`}
@@ -555,7 +555,7 @@ export default function OrganizerAnalyticsPage() {
           </Card>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+            <Card>
               <CardHeader>
                 <CardTitle>Revenue & activity over time</CardTitle>
                 <CardDescription>
@@ -637,7 +637,7 @@ export default function OrganizerAnalyticsPage() {
               </CardContent>
             </Card>
 
-            <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+            <Card>
               <CardHeader>
                 <CardTitle>Photos by event</CardTitle>
                 <CardDescription>
@@ -691,7 +691,7 @@ export default function OrganizerAnalyticsPage() {
             </Card>
           </div>
 
-          <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+          <Card>
             <CardHeader>
               <CardTitle>Event performance</CardTitle>
               <CardDescription>
@@ -730,16 +730,16 @@ export default function OrganizerAnalyticsPage() {
                               {evt.status}
                             </Badge>
                           </td>
-                          <td className="py-3 px-2 text-right">{evt.qrScans.toLocaleString()}</td>
-                          <td className="py-3 px-2 text-right">{evt.photos.toLocaleString()}</td>
-                          <td className="py-3 px-2 text-right">{evt.claims.toLocaleString()}</td>
-                          <td className="py-3 px-2 text-right">
+                          <td className="py-3 px-2 text-right tabular-nums">{evt.qrScans.toLocaleString()}</td>
+                          <td className="py-3 px-2 text-right tabular-nums">{evt.photos.toLocaleString()}</td>
+                          <td className="py-3 px-2 text-right tabular-nums">{evt.claims.toLocaleString()}</td>
+                          <td className="py-3 px-2 text-right tabular-nums">
                             {evt.paidDownloads.toLocaleString()}
                           </td>
-                          <td className="py-3 px-2 text-right">
+                          <td className="py-3 px-2 text-right tabular-nums">
                             {formatRate(evt.claimConversionPct)}
                           </td>
-                          <td className="py-3 pl-2 text-right text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap">
+                          <td className="py-3 pl-2 text-right tabular-nums text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap">
                             ${evt.revenue.toFixed(2)}
                           </td>
                         </tr>

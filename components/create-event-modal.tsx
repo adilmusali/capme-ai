@@ -121,8 +121,9 @@ export function CreateEventModal() {
           <div className="flex gap-2 pt-2">
             <Button
               type="submit"
+              variant="brand"
               disabled={submitting}
-              className="bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white flex-1"
+              className="flex-1"
             >
               {submitting ? 'Creating…' : 'Create event'}
             </Button>

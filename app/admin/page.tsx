@@ -34,10 +34,10 @@ export default function AdminPage() {
   }, [user, role, loading, router]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-cyan-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 flex items-center justify-center">
+    <div className="min-h-screen bg-muted/30 dark:bg-background flex items-center justify-center">
       <div className="flex flex-col items-center gap-3">
-        <LogIn className="w-8 h-8 animate-pulse text-purple-500" />
-        <p className="text-sm text-gray-500">Redirecting...</p>
+        <LogIn className="w-8 h-8 animate-pulse text-primary" />
+        <p className="text-sm text-muted-foreground">Redirecting...</p>
       </div>
     </div>
   );

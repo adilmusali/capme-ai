@@ -42,7 +42,7 @@ export function EventDetailClient({ event, uploadUrl }: { event: Event; uploadUr
           Back to events
         </Link>
 
-        <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+        <Card>
           <CardHeader className="flex flex-row items-start justify-between gap-4">
             <div>
               <CardTitle className="text-2xl">{event.name}</CardTitle>
@@ -62,52 +62,52 @@ export function EventDetailClient({ event, uploadUrl }: { event: Event; uploadUr
             <div className="grid grid-cols-3 gap-4">
               <Link
                 href={`/organizer/media?event=${event.id}`}
-                className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 rounded-lg p-4 text-center shadow-lg shadow-black/5 dark:shadow-black/20 hover:ring-2 hover:ring-purple-500/50 transition-all group"
+                className="bg-muted/40 border border-border/60 rounded-lg p-4 text-center hover:border-primary/40 transition-colors group"
               >
-                <Camera className="w-6 h-6 mx-auto mb-2 text-purple-500" />
-                <div className="text-xl font-bold">{event.uploads}</div>
-                <div className="text-sm text-gray-500 flex items-center justify-center gap-1">
+                <Camera className="w-6 h-6 mx-auto mb-2 text-primary" />
+                <div className="text-xl font-bold tabular-nums">{event.uploads}</div>
+                <div className="text-sm text-muted-foreground flex items-center justify-center gap-1">
                   Photos
                   <ExternalLink className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
                 </div>
               </Link>
               <Link
                 href={`/organizer/claims?event=${event.id}`}
-                className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 rounded-lg p-4 text-center shadow-lg shadow-black/5 dark:shadow-black/20 hover:ring-2 hover:ring-cyan-500/50 transition-all group"
+                className="bg-muted/40 border border-border/60 rounded-lg p-4 text-center hover:border-primary/40 transition-colors group"
               >
-                <Users className="w-6 h-6 mx-auto mb-2 text-cyan-500" />
-                <div className="text-xl font-bold">{event.claims}</div>
-                <div className="text-sm text-gray-500 flex items-center justify-center gap-1">
+                <Users className="w-6 h-6 mx-auto mb-2 text-cyan-600 dark:text-cyan-400" />
+                <div className="text-xl font-bold tabular-nums">{event.claims}</div>
+                <div className="text-sm text-muted-foreground flex items-center justify-center gap-1">
                   Claims
                   <ExternalLink className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
                 </div>
               </Link>
               <Link
                 href={`/organizer/payments?event=${event.id}`}
-                className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 rounded-lg p-4 text-center shadow-lg shadow-black/5 dark:shadow-black/20 hover:ring-2 hover:ring-green-500/50 transition-all group"
+                className="bg-muted/40 border border-border/60 rounded-lg p-4 text-center hover:border-primary/40 transition-colors group"
               >
-                <Activity className="w-6 h-6 mx-auto mb-2 text-green-500" />
-                <div className="text-xl font-bold">${event.revenue}</div>
-                <div className="text-sm text-gray-500 flex items-center justify-center gap-1">
+                <Activity className="w-6 h-6 mx-auto mb-2 text-emerald-600 dark:text-emerald-400" />
+                <div className="text-xl font-bold tabular-nums">${event.revenue}</div>
+                <div className="text-sm text-muted-foreground flex items-center justify-center gap-1">
                   Revenue
                   <ExternalLink className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
                 </div>
               </Link>
             </div>
 
-            <div className="bg-gradient-to-r from-purple-100 to-cyan-100 dark:from-purple-900/20 dark:to-cyan-900/20 rounded-lg p-4">
+            <div className="bg-muted/50 border border-border/60 rounded-lg p-4">
               <div className="flex items-center gap-2 mb-2">
-                <QrCode className="w-5 h-5 text-purple-600" />
+                <QrCode className="w-5 h-5 text-primary" />
                 <span className="font-medium">Upload URL</span>
               </div>
-              <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
+              <p className="text-sm text-muted-foreground mb-2">
                 Share this link or use it in a QR code so guests can upload photos to this event.
               </p>
-              <div className="text-sm font-mono bg-white dark:bg-gray-800 rounded px-3 py-2 break-all">
+              <div className="text-sm font-mono bg-background border border-border/60 rounded px-3 py-2 break-all">
                 {uploadUrl}
               </div>
               <Button
-                variant="secondary"
+                variant="outline"
                 size="sm"
                 onClick={copyUploadLink}
                 className="mt-3"

@@ -484,7 +484,7 @@ export default function AdminDashboard() {
             </Button>
           </Link>
           <Link href="/admin/users">
-            <Button className="bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white">
+            <Button variant="brand">
               <Users className="w-4 h-4 mr-2" />
               Manage Users
             </Button>
@@ -508,32 +508,21 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      <div className="relative grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div
-          className="absolute -right-32 top-1/2 -translate-y-1/2 w-[420px] h-[420px] bg-blue-500/50 dark:bg-blue-600/45 rounded-full blur-[120px] pointer-events-none z-0"
-          aria-hidden
-        />
-        <div
-          className="absolute -right-16 top-1/2 -translate-y-1/2 w-72 h-72 bg-purple-500/45 dark:bg-purple-600/40 rounded-full blur-[100px] pointer-events-none z-0"
-          aria-hidden
-        />
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {stats.map((stat, index) => (
-          <Card
-            key={index}
-            className="relative overflow-hidden z-10 bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20"
-          >
+          <Card key={index} className="relative overflow-hidden">
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
+                  <p className="text-sm font-medium text-muted-foreground">
                     {stat.title}
                   </p>
-                  <p className="text-2xl font-bold">{stat.value}</p>
+                  <p className="text-2xl font-bold tabular-nums">{stat.value}</p>
                   {stat.change && (
                     <p
-                      className={`text-sm ${
+                      className={`text-sm tabular-nums ${
                         stat.changeType === 'positive'
-                          ? 'text-green-600 dark:text-green-400'
+                          ? 'text-emerald-600 dark:text-emerald-400'
                           : 'text-red-600 dark:text-red-400'
                       }`}
                     >
@@ -548,7 +537,7 @@ export default function AdminDashboard() {
         ))}
       </div>
 
-      <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+      <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Shield className="w-5 h-5" />
@@ -559,13 +548,13 @@ export default function AdminDashboard() {
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             {systemStats.map((stat, index) => (
-              <div key={index} className="flex items-center gap-3 p-4 border rounded-lg">
-                <div className="w-10 h-10 rounded-lg bg-gradient-to-r from-purple-500 to-cyan-500 flex items-center justify-center shrink-0">
-                  <stat.icon className="w-5 h-5 text-white" />
+              <div key={index} className="flex items-center gap-3 p-4 border border-border rounded-lg">
+                <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                  <stat.icon className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <p className="font-medium truncate">{stat.value}</p>
-                  <p className="text-sm text-gray-500">{stat.label}</p>
+                  <p className="font-medium truncate tabular-nums">{stat.value}</p>
+                  <p className="text-sm text-muted-foreground">{stat.label}</p>
                 </div>
               </div>
             ))}
@@ -574,7 +563,7 @@ export default function AdminDashboard() {
       </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-2 bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+        <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Platform Overview</CardTitle>
             <CardDescription>Revenue and upload trends across all events</CardDescription>
@@ -591,7 +580,7 @@ export default function AdminDashboard() {
           </CardContent>
         </Card>
 
-        <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+        <Card>
           <CardHeader>
             <CardTitle>Quick Stats</CardTitle>
             <CardDescription>Live platform totals</CardDescription>
@@ -599,12 +588,12 @@ export default function AdminDashboard() {
           <CardContent className="space-y-4">
             {quickStats.map((stat, index) => (
               <div key={index} className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-gradient-to-r from-purple-500 to-cyan-500 flex items-center justify-center">
-                  <stat.icon className="w-5 h-5 text-white" />
+                <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                  <stat.icon className="w-5 h-5" />
                 </div>
                 <div>
-                  <p className="font-medium">{stat.value}</p>
-                  <p className="text-sm text-gray-500">{stat.label}</p>
+                  <p className="font-medium tabular-nums">{stat.value}</p>
+                  <p className="text-sm text-muted-foreground">{stat.label}</p>
                 </div>
               </div>
             ))}
@@ -613,41 +602,51 @@ export default function AdminDashboard() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card className="bg-gradient-to-br from-blue-500 to-blue-600 text-white border-0">
+        <Card className="hover:border-primary/40 transition-colors">
           <CardContent className="p-6">
-            <Users className="w-12 h-12 mb-4" />
-            <h3 className="text-xl font-bold mb-2">User Management</h3>
-            <p className="mb-4 opacity-90">
+            <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center mb-4">
+              <Users className="w-5 h-5" />
+            </div>
+            <h3 className="text-lg font-semibold mb-1">User Management</h3>
+            <p className="text-sm text-muted-foreground mb-4">
               Manage organizers, view user activity, and handle permissions
             </p>
             <Link href="/admin/users">
-              <Button variant="secondary" className="text-blue-600">
+              <Button variant="outline" size="sm">
                 Manage Users
               </Button>
             </Link>
           </CardContent>
         </Card>
 
-        <Card className="bg-gradient-to-br from-purple-500 to-purple-600 text-white border-0">
+        <Card className="hover:border-primary/40 transition-colors">
           <CardContent className="p-6">
-            <BarChart3 className="w-12 h-12 mb-4" />
-            <h3 className="text-xl font-bold mb-2">Organizers</h3>
-            <p className="mb-4 opacity-90">View organizers and their event activity</p>
+            <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center mb-4">
+              <BarChart3 className="w-5 h-5" />
+            </div>
+            <h3 className="text-lg font-semibold mb-1">Organizers</h3>
+            <p className="text-sm text-muted-foreground mb-4">
+              View organizers and their event activity
+            </p>
             <Link href="/admin/organizers">
-              <Button variant="secondary" className="text-purple-600">
+              <Button variant="outline" size="sm">
                 View Organizers
               </Button>
             </Link>
           </CardContent>
         </Card>
 
-        <Card className="bg-gradient-to-br from-green-500 to-green-600 text-white border-0">
+        <Card className="hover:border-primary/40 transition-colors">
           <CardContent className="p-6">
-            <Settings className="w-12 h-12 mb-4" />
-            <h3 className="text-xl font-bold mb-2">Settings</h3>
-            <p className="mb-4 opacity-90">Profile and notification preferences</p>
+            <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center mb-4">
+              <Settings className="w-5 h-5" />
+            </div>
+            <h3 className="text-lg font-semibold mb-1">Settings</h3>
+            <p className="text-sm text-muted-foreground mb-4">
+              Profile and notification preferences
+            </p>
             <Link href="/admin/settings">
-              <Button variant="secondary" className="text-green-600">
+              <Button variant="outline" size="sm">
                 Open Settings
               </Button>
             </Link>
@@ -664,7 +663,7 @@ export default function AdminDashboard() {
         </TabsList>
 
         <TabsContent value="events">
-          <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+          <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
                 <CardTitle>All Platform Events</CardTitle>
@@ -689,18 +688,18 @@ export default function AdminDashboard() {
                       href={`/admin/events/${encodeURIComponent(event.id)}`}
                       className="block"
                     >
-                      <div className="flex items-center justify-between p-4 border rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
+                      <div className="flex items-center justify-between p-4 border border-border rounded-lg hover:bg-muted/40 transition-colors">
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-lg bg-gradient-to-r from-purple-500 to-cyan-500 flex items-center justify-center">
-                            <Calendar className="w-5 h-5 text-white" />
+                          <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                            <Calendar className="w-5 h-5" />
                           </div>
                           <div>
                             <p className="font-medium">{event.name}</p>
-                            <p className="text-sm text-gray-500">{event.date}</p>
+                            <p className="text-sm text-muted-foreground">{event.date}</p>
                           </div>
                         </div>
                         <div className="flex items-center gap-3">
-                          <div className="text-right">
+                          <div className="text-right tabular-nums">
                             <p className="text-sm font-medium">{event.uploads ?? 0} photos</p>
                             <Badge
                               variant="secondary"
@@ -720,7 +719,7 @@ export default function AdminDashboard() {
         </TabsContent>
 
         <TabsContent value="activity">
-          <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+          <Card>
             <CardHeader>
               <CardTitle>System Activity</CardTitle>
               <CardDescription>Recent platform events, claims, and payments</CardDescription>
@@ -732,7 +731,7 @@ export default function AdminDashboard() {
         </TabsContent>
 
         <TabsContent value="alerts">
-          <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+          <Card>
             <CardHeader>
               <CardTitle>System Alerts</CardTitle>
               <CardDescription>Data-driven operational notifications and warnings</CardDescription>
@@ -804,7 +803,7 @@ export default function AdminDashboard() {
         </TabsContent>
 
         <TabsContent value="reports">
-          <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+          <Card>
             <CardHeader>
               <CardTitle>System Reports</CardTitle>
               <CardDescription>Export live platform datasets as CSV</CardDescription>

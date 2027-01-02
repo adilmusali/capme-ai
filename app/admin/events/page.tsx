@@ -321,7 +321,7 @@ function AdminEventsPageInner() {
             </Button>
             <Dialog open={isCreateModalOpen} onOpenChange={setIsCreateModalOpen}>
               <DialogTrigger asChild>
-                <Button className="bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white">
+                <Button variant="brand">
                   <Plus className="w-4 h-4 mr-2" />
                   Create Event
                 </Button>
@@ -418,7 +418,7 @@ function AdminEventsPageInner() {
             {filteredEvents.map((event) => (
               <Card
                 key={event.id}
-                className="relative group hover:shadow-lg transition-shadow bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20"
+                className="relative group hover:shadow-md transition-shadow"
               >
                 <CardHeader className="pb-3">
                   <div className="flex items-start justify-between">
@@ -440,25 +440,25 @@ function AdminEventsPageInner() {
                 <CardContent className="space-y-4">
                   {/* Stats */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                    <div className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 rounded-lg p-2 shadow-lg shadow-black/5 dark:shadow-black/20">
-                      <Camera className="w-4 h-4 mx-auto mb-1 text-purple-500" />
-                      <div className="text-sm font-medium">{event.uploads}</div>
-                      <div className="text-xs text-gray-500">Photos</div>
+                    <div className="bg-muted/40 border border-border/60 rounded-lg p-2">
+                      <Camera className="w-4 h-4 mx-auto mb-1 text-primary" />
+                      <div className="text-sm font-medium tabular-nums">{event.uploads}</div>
+                      <div className="text-xs text-muted-foreground">Photos</div>
                     </div>
-                    <div className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 rounded-lg p-2 shadow-lg shadow-black/5 dark:shadow-black/20">
-                      <Users className="w-4 h-4 mx-auto mb-1 text-cyan-500" />
-                      <div className="text-sm font-medium">{event.claims}</div>
-                      <div className="text-xs text-gray-500">Claims</div>
+                    <div className="bg-muted/40 border border-border/60 rounded-lg p-2">
+                      <Users className="w-4 h-4 mx-auto mb-1 text-cyan-600 dark:text-cyan-400" />
+                      <div className="text-sm font-medium tabular-nums">{event.claims}</div>
+                      <div className="text-xs text-muted-foreground">Claims</div>
                     </div>
-                    <div className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 rounded-lg p-2 shadow-lg shadow-black/5 dark:shadow-black/20">
-                      <Activity className="w-4 h-4 mx-auto mb-1 text-green-500" />
-                      <div className="text-sm font-medium">${event.revenue}</div>
-                      <div className="text-xs text-gray-500">Revenue</div>
+                    <div className="bg-muted/40 border border-border/60 rounded-lg p-2">
+                      <Activity className="w-4 h-4 mx-auto mb-1 text-emerald-600 dark:text-emerald-400" />
+                      <div className="text-sm font-medium tabular-nums">${event.revenue}</div>
+                      <div className="text-xs text-muted-foreground">Revenue</div>
                     </div>
-                    <div className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 rounded-lg p-2 shadow-lg shadow-black/5 dark:shadow-black/20">
-                      <ScanLine className="w-4 h-4 mx-auto mb-1 text-orange-500" />
-                      <div className="text-sm font-medium">{event.qrScans ?? 0}</div>
-                      <div className="text-xs text-gray-500">QR Scans</div>
+                    <div className="bg-muted/40 border border-border/60 rounded-lg p-2">
+                      <ScanLine className="w-4 h-4 mx-auto mb-1 text-amber-600 dark:text-amber-400" />
+                      <div className="text-sm font-medium tabular-nums">{event.qrScans ?? 0}</div>
+                      <div className="text-xs text-muted-foreground">QR Scans</div>
                     </div>
                   </div>
 
@@ -492,12 +492,12 @@ function AdminEventsPageInner() {
                   </div>
 
                   {/* Upload URL */}
-                  <div className="bg-gradient-to-r from-purple-100 to-cyan-100 dark:from-purple-900/20 dark:to-cyan-900/20 rounded-lg p-3">
+                  <div className="bg-muted/50 border border-border/60 rounded-lg p-3">
                     <div className="flex items-center gap-2 mb-2">
-                      <QrCode className="w-4 h-4 text-purple-600" />
+                      <QrCode className="w-4 h-4 text-primary" />
                       <span className="text-sm font-medium">Upload URL</span>
                     </div>
-                    <div className="text-xs font-mono bg-white dark:bg-gray-800 rounded px-2 py-1 break-all">
+                    <div className="text-xs font-mono bg-background border border-border/60 rounded px-2 py-1 break-all">
                       {getUploadUrl(event.id)}
                     </div>
                     <Button
@@ -513,7 +513,7 @@ function AdminEventsPageInner() {
                   {/* Actions */}
                   <div className="flex flex-wrap gap-2">
                     <Link href={`/admin/events/${encodeURIComponent(event.id)}`} className="flex-1 min-w-0">
-                      <Button variant="default" size="sm" className="w-full bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white">
+                      <Button variant="brand" size="sm" className="w-full">
                         View Details
                         <ChevronRight className="w-4 h-4 ml-1" />
                       </Button>

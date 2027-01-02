@@ -154,23 +154,23 @@ export function EventViewModal({
           </Link>
         </div>
 
-        <div className="bg-gradient-to-r from-purple-100 to-cyan-100 dark:from-purple-900/20 dark:to-cyan-900/20 rounded-lg p-4">
+        <div className="bg-muted/50 border border-border/60 rounded-lg p-4">
           <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
             <div className="flex items-center gap-2">
-              <QrCode className="w-5 h-5 text-purple-600" />
+              <QrCode className="w-5 h-5 text-primary" />
               <span className="font-medium">Upload URL</span>
             </div>
             <Badge variant="outline" className="text-xs">
               {getGuestUploadLinkStatus(ev).label}
             </Badge>
           </div>
-          <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
+          <p className="text-sm text-muted-foreground mb-2">
             Share this link or use it in a QR code so guests can upload photos to this event.
           </p>
-          <div className="text-sm font-mono bg-white dark:bg-gray-800 rounded px-3 py-2 break-all">
+          <div className="text-sm font-mono bg-background border border-border/60 rounded px-3 py-2 break-all">
             {displayUploadUrl}
           </div>
-          <Button variant="secondary" size="sm" onClick={copyUploadLink} className="mt-3">
+          <Button variant="outline" size="sm" onClick={copyUploadLink} className="mt-3">
             Copy upload link
           </Button>
         </div>

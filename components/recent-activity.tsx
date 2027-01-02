@@ -36,14 +36,14 @@ export function RecentActivity({ activities: propActivities }: RecentActivityPro
       {activities.map((activity) => (
         <div
           key={activity.id}
-          className="flex items-start gap-3 p-3 border rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+          className="flex items-start gap-3 p-3 border border-border rounded-lg hover:bg-muted/40 transition-colors"
         >
-          <div className="w-8 h-8 rounded-full bg-gradient-to-r from-purple-500 to-cyan-500 flex items-center justify-center flex-shrink-0">
-            <activity.icon className="w-4 h-4 text-white" />
+          <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center flex-shrink-0">
+            <activity.icon className="w-4 h-4" />
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium">{activity.message}</p>
-            <p className="text-xs text-gray-500">{activity.time}</p>
+            <p className="text-xs text-muted-foreground">{activity.time}</p>
           </div>
           <Badge variant="outline" className="text-xs">
             {activity.type}

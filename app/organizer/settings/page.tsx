@@ -166,7 +166,7 @@ export default function OrganizerSettingsPage() {
         </TabsList>
 
         <TabsContent value="general" className="space-y-4 mt-6">
-          <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/10">
+          <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <User className="w-5 h-5 text-purple-500" /> Profile
@@ -193,7 +193,7 @@ export default function OrganizerSettingsPage() {
                 </div>
               </div>
             </CardContent>
-            <CardFooter className="bg-gray-50/50 dark:bg-black/20 border-t border-gray-200 dark:border-white/10 px-6 py-4">
+            <CardFooter className="bg-muted/30 border-t border-border px-6 py-4">
               <Button
                 disabled={saving || !settings.name.trim()}
                 onClick={() =>
@@ -207,7 +207,7 @@ export default function OrganizerSettingsPage() {
         </TabsContent>
 
         <TabsContent value="branding" className="space-y-4 mt-6">
-          <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/10">
+          <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Palette className="w-5 h-5 text-pink-500" /> Visual Identity
@@ -308,7 +308,7 @@ export default function OrganizerSettingsPage() {
                 </div>
               </div>
             </CardContent>
-            <CardFooter className="bg-gray-50/50 dark:bg-black/20 border-t border-gray-200 dark:border-white/10 px-6 py-4">
+            <CardFooter className="bg-muted/30 border-t border-border px-6 py-4">
               <Button
                 disabled={saving}
                 onClick={() =>
@@ -322,7 +322,7 @@ export default function OrganizerSettingsPage() {
         </TabsContent>
 
         <TabsContent value="watermark" className="space-y-4 mt-6">
-          <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/10">
+          <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Shield className="w-5 h-5 text-emerald-500" /> Content Protection
@@ -399,7 +399,7 @@ export default function OrganizerSettingsPage() {
                 </div>
               )}
             </CardContent>
-            <CardFooter className="bg-gray-50/50 dark:bg-black/20 border-t border-gray-200 dark:border-white/10 px-6 py-4">
+            <CardFooter className="bg-muted/30 border-t border-border px-6 py-4">
               <Button
                 disabled={saving}
                 onClick={() =>
@@ -420,7 +420,7 @@ export default function OrganizerSettingsPage() {
         </TabsContent>
 
         <TabsContent value="notifications" className="space-y-4 mt-6">
-          <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/10">
+          <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Bell className="w-5 h-5 text-orange-500" /> Notifications

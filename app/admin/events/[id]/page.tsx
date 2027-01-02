@@ -192,62 +192,62 @@ export default function AdminEventDetailsPage() {
 
         {/* Main analytics grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+          <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-gray-600 dark:text-gray-400 flex items-center gap-2">
-                <Camera className="w-4 h-4 text-purple-500" />
+              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+                <Camera className="w-4 h-4 text-primary" />
                 Photos
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-2xl font-bold">{event.uploads}</p>
-              <p className="text-xs text-gray-500 mt-1">Total uploads for this event</p>
+              <p className="text-2xl font-bold tabular-nums">{event.uploads}</p>
+              <p className="text-xs text-muted-foreground mt-1">Total uploads for this event</p>
             </CardContent>
           </Card>
 
-          <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+          <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-gray-600 dark:text-gray-400 flex items-center gap-2">
-                <Users className="w-4 h-4 text-cyan-500" />
+              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+                <Users className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
                 Claims
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-2xl font-bold">{event.claims}</p>
-              <p className="text-xs text-gray-500 mt-1">Photo download claims</p>
+              <p className="text-2xl font-bold tabular-nums">{event.claims}</p>
+              <p className="text-xs text-muted-foreground mt-1">Photo download claims</p>
             </CardContent>
           </Card>
 
-          <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+          <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-gray-600 dark:text-gray-400 flex items-center gap-2">
-                <ScanLine className="w-4 h-4 text-orange-500" />
+              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+                <ScanLine className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                 QR Scans
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-2xl font-bold">{event.qrScans ?? 0}</p>
-              <p className="text-xs text-gray-500 mt-1">QR code scans / link visits</p>
+              <p className="text-2xl font-bold tabular-nums">{event.qrScans ?? 0}</p>
+              <p className="text-xs text-muted-foreground mt-1">QR code scans / link visits</p>
             </CardContent>
           </Card>
 
-          <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+          <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-gray-600 dark:text-gray-400 flex items-center gap-2">
-                <Activity className="w-4 h-4 text-green-500" />
+              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+                <Activity className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 Revenue
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-2xl font-bold">${event.revenue}</p>
-              <p className="text-xs text-gray-500 mt-1">Total revenue from claims</p>
+              <p className="text-2xl font-bold tabular-nums">${event.revenue}</p>
+              <p className="text-xs text-muted-foreground mt-1">Total revenue from claims</p>
             </CardContent>
           </Card>
         </div>
 
         {/* Budget & Organizer */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+          <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <DollarSign className="w-5 h-5" />
@@ -283,7 +283,7 @@ export default function AdminEventDetailsPage() {
             </CardContent>
           </Card>
 
-          <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+          <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <UserCog className="w-5 h-5" />
@@ -317,7 +317,7 @@ export default function AdminEventDetailsPage() {
         </div>
 
         {/* Upload URL / QR */}
-        <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+        <Card>
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2">
@@ -332,7 +332,7 @@ export default function AdminEventDetailsPage() {
           </CardHeader>
           <CardContent>
             <div className="flex flex-col sm:flex-row gap-3">
-              <div className="flex-1 text-sm font-mono bg-gray-100 dark:bg-gray-800 rounded-lg px-3 py-2 break-all">
+              <div className="flex-1 text-sm font-mono bg-muted/50 border border-border/60 rounded-lg px-3 py-2 break-all">
                 {getUploadUrl(event.id)}
               </div>
               <Button onClick={copyUploadUrl} variant="outline" className="sm:w-auto">
@@ -345,7 +345,6 @@ export default function AdminEventDetailsPage() {
         <EventUploadPolicySettings
           event={event}
           onSaved={(updated) => setEvent(updated)}
-          className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20"
         />
       </div>
   );

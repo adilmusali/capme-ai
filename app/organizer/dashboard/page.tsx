@@ -313,10 +313,7 @@ export default function OrganizerDashboard() {
               Welcome back! Here&apos;s what&apos;s happening with your events.
             </p>
           </div>
-          <Button
-            className="bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white"
-            onClick={openCreateEvent}
-          >
+          <Button variant="brand" onClick={openCreateEvent}>
             <Plus className="w-4 h-4 mr-2" />
             Create Event
           </Button>
@@ -347,18 +344,18 @@ export default function OrganizerDashboard() {
         {/* Main Stats */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           {stats.map((stat, index) => (
-            <Card key={index} className="relative overflow-hidden bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+            <Card key={index} className="relative overflow-hidden">
               <CardContent className="p-6">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm font-medium text-gray-600 dark:text-gray-400">
+                    <p className="text-sm font-medium text-muted-foreground">
                       {stat.title}
                     </p>
-                    <p className="text-2xl font-bold">{stat.value}</p>
+                    <p className="text-2xl font-bold tabular-nums">{stat.value}</p>
                     {stat.change ? (
-                      <p className={`text-sm ${
+                      <p className={`text-sm tabular-nums ${
                         stat.changeType === 'positive'
-                          ? 'text-green-600 dark:text-green-400'
+                          ? 'text-emerald-600 dark:text-emerald-400'
                           : 'text-red-600 dark:text-red-400'
                       }`}>
                         {stat.change} from last period
@@ -375,7 +372,7 @@ export default function OrganizerDashboard() {
         {/* Charts and Quick Stats */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Overview Chart */}
-          <Card className="lg:col-span-2 bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+          <Card className="lg:col-span-2">
             <CardHeader>
               <CardTitle>Revenue & Activity Overview</CardTitle>
               <CardDescription>
@@ -392,7 +389,7 @@ export default function OrganizerDashboard() {
           </Card>
 
           {/* Quick Stats */}
-          <Card className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20">
+          <Card>
             <CardHeader>
               <CardTitle>Quick Stats</CardTitle>
               <CardDescription>
@@ -402,12 +399,12 @@ export default function OrganizerDashboard() {
             <CardContent className="space-y-4">
               {quickStats.map((stat, index) => (
                 <div key={index} className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-gradient-to-r from-purple-500 to-cyan-500 flex items-center justify-center">
-                    <stat.icon className="w-5 h-5 text-white" />
+                  <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                    <stat.icon className="w-5 h-5" />
                   </div>
                   <div>
-                    <p className="font-medium">{stat.value}</p>
-                    <p className="text-sm text-gray-500">{stat.label}</p>
+                    <p className="font-medium tabular-nums">{stat.value}</p>
+                    <p className="text-sm text-muted-foreground">{stat.label}</p>
                   </div>
                 </div>
               ))}
@@ -417,41 +414,47 @@ export default function OrganizerDashboard() {
 
         {/* Quick Actions */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <Card className="bg-gradient-to-br from-purple-500 to-purple-600 text-white border-0">
+          <Card className="hover:border-primary/40 transition-colors">
             <CardContent className="p-6">
-              <Plus className="w-12 h-12 mb-4" />
-              <h3 className="text-xl font-bold mb-2">Create New Event</h3>
-              <p className="mb-4 opacity-90">
+              <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center mb-4">
+                <Plus className="w-5 h-5" />
+              </div>
+              <h3 className="text-lg font-semibold mb-1">Create New Event</h3>
+              <p className="text-sm text-muted-foreground mb-4">
                 Set up a new event and start collecting photos
               </p>
-              <Button variant="secondary" className="text-purple-600" onClick={openCreateEvent}>
+              <Button variant="outline" size="sm" onClick={openCreateEvent}>
                 Get Started
               </Button>
             </CardContent>
           </Card>
 
-          <Card className="bg-gradient-to-br from-cyan-500 to-cyan-600 text-white border-0">
+          <Card className="hover:border-primary/40 transition-colors">
             <CardContent className="p-6">
-              <QrCode className="w-12 h-12 mb-4" />
-              <h3 className="text-xl font-bold mb-2">Generate QR Codes</h3>
-              <p className="mb-4 opacity-90">
+              <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center mb-4">
+                <QrCode className="w-5 h-5" />
+              </div>
+              <h3 className="text-lg font-semibold mb-1">Generate QR Codes</h3>
+              <p className="text-sm text-muted-foreground mb-4">
                 Create QR codes for easy photo uploads
               </p>
-              <Button variant="secondary" className="text-cyan-600" onClick={openGenerateQR}>
+              <Button variant="outline" size="sm" onClick={openGenerateQR}>
                 Generate
               </Button>
             </CardContent>
           </Card>
 
-          <Card className="bg-gradient-to-br from-green-500 to-green-600 text-white border-0">
+          <Card className="hover:border-primary/40 transition-colors">
             <CardContent className="p-6">
-              <BarChart3 className="w-12 h-12 mb-4" />
-              <h3 className="text-xl font-bold mb-2">View Analytics</h3>
-              <p className="mb-4 opacity-90">
+              <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center mb-4">
+                <BarChart3 className="w-5 h-5" />
+              </div>
+              <h3 className="text-lg font-semibold mb-1">View Analytics</h3>
+              <p className="text-sm text-muted-foreground mb-4">
                 Detailed insights about your events
               </p>
               <Link href="/organizer/analytics">
-                <Button variant="secondary" className="text-green-600">
+                <Button variant="outline" size="sm">
                   View Reports
                 </Button>
               </Link>
@@ -485,20 +488,20 @@ export default function OrganizerDashboard() {
               <CardContent>
                 <div className="space-y-4">
                   {recentEvents.map((event) => (
-                    <div key={event.id} className="flex items-center justify-between p-4 border rounded-lg">
+                    <div key={event.id} className="flex items-center justify-between p-4 border border-border rounded-lg">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-lg bg-gradient-to-r from-purple-500 to-cyan-500 flex items-center justify-center">
-                          <Calendar className="w-5 h-5 text-white" />
+                        <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                          <Calendar className="w-5 h-5" />
                         </div>
                         <div>
                           <p className="font-medium">{event.name}</p>
-                          <p className="text-sm text-gray-500">{event.date}</p>
+                          <p className="text-sm text-muted-foreground">{event.date}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-4">
-                        <div className="text-right">
+                        <div className="text-right tabular-nums">
                           <p className="text-sm font-medium">{event.photos} photos</p>
-                          <p className="text-sm text-green-600">${event.revenue}</p>
+                          <p className="text-sm text-emerald-600 dark:text-emerald-400">${event.revenue}</p>
                         </div>
                         <Badge 
                           variant="secondary" 

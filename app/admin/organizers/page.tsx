@@ -119,10 +119,7 @@ export default function AdminOrganizersPage() {
         {!loading && !error && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredOrganizers.map((org) => (
-              <Card
-                key={org.id}
-                className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20"
-              >
+              <Card key={org.id}>
                 <CardHeader className="pb-3">
                   <div className="flex items-start justify-between">
                     <div className="flex-1 min-w-0">
@@ -145,15 +142,15 @@ export default function AdminOrganizersPage() {
                 <CardContent className="space-y-4">
                   {/* Stats */}
                   <div className="grid grid-cols-2 gap-2 text-center">
-                    <div className="bg-white/70 dark:bg-zinc-800/70 rounded-lg p-2 border border-gray-200/80 dark:border-white/15">
-                      <Calendar className="w-4 h-4 mx-auto mb-1 text-purple-500" />
-                      <div className="text-sm font-medium">{org.event_count}</div>
-                      <div className="text-xs text-gray-500">Events</div>
+                    <div className="bg-muted/40 rounded-lg p-2 border border-border/60">
+                      <Calendar className="w-4 h-4 mx-auto mb-1 text-primary" />
+                      <div className="text-sm font-medium tabular-nums">{org.event_count}</div>
+                      <div className="text-xs text-muted-foreground">Events</div>
                     </div>
-                    <div className="bg-white/70 dark:bg-zinc-800/70 rounded-lg p-2 border border-gray-200/80 dark:border-white/15">
-                      <DollarSign className="w-4 h-4 mx-auto mb-1 text-green-500" />
-                      <div className="text-sm font-medium">${org.total_revenue}</div>
-                      <div className="text-xs text-gray-500">Revenue</div>
+                    <div className="bg-muted/40 rounded-lg p-2 border border-border/60">
+                      <DollarSign className="w-4 h-4 mx-auto mb-1 text-emerald-600 dark:text-emerald-400" />
+                      <div className="text-sm font-medium tabular-nums">${org.total_revenue}</div>
+                      <div className="text-xs text-muted-foreground">Revenue</div>
                     </div>
                   </div>
 

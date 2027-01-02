@@ -73,10 +73,7 @@ export default function OrganizerQrCodesPage() {
               Generate and download QR codes for guest photo uploads or selfie search
             </p>
           </div>
-          <Button
-            className="bg-gradient-to-r from-purple-600 to-cyan-600 hover:from-purple-700 hover:to-cyan-700 text-white"
-            onClick={openGenerateQR}
-          >
+          <Button variant="brand" onClick={openGenerateQR}>
             <Plus className="w-4 h-4 mr-2" />
             Generate QR Code
           </Button>
@@ -117,10 +114,7 @@ export default function OrganizerQrCodesPage() {
             {events.map((event) => {
               const targetUrl = getEventQrUrl(event.id);
               return (
-                <Card
-                  key={event.id}
-                  className="bg-white/70 dark:bg-zinc-800/70 backdrop-blur-xl border border-gray-200/80 dark:border-white/15 shadow-xl shadow-black/5 dark:shadow-black/20"
-                >
+                <Card key={event.id}>
                   <CardHeader className="pb-2">
                     <CardTitle className="text-lg">{event.name}</CardTitle>
                     <CardDescription className="flex items-center justify-between gap-2">
@@ -128,7 +122,7 @@ export default function OrganizerQrCodesPage() {
                         <Calendar className="w-4 h-4" />
                         {event.date}
                       </span>
-                      <span className="text-xs text-gray-500">{event.qrScans} scans</span>
+                      <span className="text-xs text-muted-foreground tabular-nums">{event.qrScans} scans</span>
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
